@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Stickify",
+    "slug": "stickify",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.yourcompany.stickify"
+    }
+    ,
+    "plugins": [
+      [
+        "react-native-google-mobile-ads",
+        {                
+          "android_app_id": "ca-app-pub-7561161015961675~5014464620",
+          "ios_app_id": "ca-app-pub-7561161015961675~5014464620",
+          "androidAppId": "ca-app-pub-7561161015961675~5014464620",
+          "iosAppId": "ca-app-pub-7561161015961675~5014464620"
+        }
+      ]
+    ]
+  }
+}
