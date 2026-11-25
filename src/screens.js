@@ -52,6 +52,7 @@ module.exports = function createScreens(t) {
 
   // ---- New pack dialog -----------------------------------------------------------
   const NewPackModal = function(props) {
+    const sheetInsets = useSafeAreaInsets();
     const nameS = useState('');
     const pubS = useState('Stickify');
     const animS = useState(false);
@@ -67,7 +68,7 @@ module.exports = function createScreens(t) {
     };
     return h(Modal, { visible: props.visible, transparent: true, animationType: 'slide', onRequestClose: props.onClose },
       h(View, { style: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.7)' } },
-        h(View, { style: { backgroundColor: t.card, padding: 24 } },
+        h(View, { style: { backgroundColor: t.card, padding: 24, paddingBottom: 24 + sheetInsets.bottom } },
           h(Text, { style: { color: t.textPrimary, fontSize: 20 } }, 'New sticker pack'),
           input({ value: nameS[0], onChangeText: nameS[1], placeholder: 'Pack name', maxLength: 128 }),
           input({ value: pubS[0], onChangeText: pubS[1], placeholder: 'Publisher', maxLength: 128 }),
@@ -208,10 +209,8 @@ module.exports = function createScreens(t) {
     const saveToGallery = async function() {
       busyS[1]('Saving…');
       try {
-        const ML = require('expo-media-library');
-        const perm = await ML.requestPermissionsAsync(true); // write-only: we never read the user's gallery
-        if (!perm.granted) throw new Error('Gallery permission is needed to save the PNG.');
-        await ML.saveToLibraryAsync(await render());
+        // MediaStore / Photos add-only: no read access to the user's gallery is ever requested.
+        await NativeWa.saveImageToGallery(await render(), 'Stickify-' + Date.now() + '.png');
         flash('Saved a transparent PNG to your gallery');
       } catch (e) { notify('Could not save', e.message); }
       busyS[1]('');
@@ -386,10 +385,17 @@ module.exports = function createScreens(t) {
     const kids = photoOnTopS[0] ? overlayEls.concat([photoEl]) : [photoEl].concat(overlayEls);
     if (captionEl) kids.push(captionEl);
 
-    const canvas = h(View, { style: { width: CANVAS, height: CANVAS, backgroundColor: '#2A2A40', borderRadius: radius } },
-      h.apply(null, [View, { collapsable: false, ref: canvasRef, style: { width: CANVAS, height: CANVAS, overflow: 'hidden', backgroundColor: bgS[0] === 'transparent' ? 'transparent' : bgS[0], borderRadius: radius } }].concat(kids)),
-      // Safe-margin guide (not part of the captured image).
-      imageS[0] ? h(View, { pointerEvents: 'none', style: { position: 'absolute', left: SAFE, top: SAFE, right: SAFE, bottom: SAFE, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.22)', borderRadius: Math.max(0, radius - SAFE) } }) : null);
+    // Oval = a circle squashed horizontally. React Native has no elliptical corner radius, so the clip is a scaled
+    // circle and the content inside is counter-scaled to stay undistorted.
+    const OVAL_X = 0.76;
+    const isOval = cropS[0] === 'oval';
+    const innerKids = h.apply(null, [View, { style: { width: CANVAS, height: CANVAS, transform: isOval ? [{ scaleX: 1 / OVAL_X }] : [] } }].concat(kids));
+    const shapeClip = h(View, { style: { width: CANVAS, height: CANVAS, overflow: 'hidden', backgroundColor: bgS[0] === 'transparent' ? 'transparent' : bgS[0], borderRadius: radius, transform: isOval ? [{ scaleX: OVAL_X }] : [] } }, innerKids);
+    // Safe-margin guide (not part of the captured image).
+    const guide = imageS[0] ? h(View, { pointerEvents: 'none', style: { position: 'absolute', left: SAFE, top: SAFE, right: SAFE, bottom: SAFE, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.22)', borderRadius: Math.max(0, radius - SAFE), transform: isOval ? [{ scaleX: OVAL_X }] : [] } }) : null;
+    const canvas = h(View, { style: { width: CANVAS, height: CANVAS, backgroundColor: '#2A2A40', borderRadius: 24 } },
+      h(View, { collapsable: false, ref: canvasRef, style: { width: CANVAS, height: CANVAS } }, shapeClip),
+      guide);
 
     return h(View, { style: { flex: 1, backgroundColor: t.background } },
       header('Sticker Studio', insets.top, function() { navigation.goBack(); }, 'Drag, pinch and rotate to arrange'),
@@ -459,10 +465,10 @@ module.exports = function createScreens(t) {
           btn('Batch: add many photos', batchAdd, '#2D2D4E', { disabled: busy }, 'photo-library'),
           btn('Import animated WebP…', importAnimated, '#2D2D4E', { disabled: busy }, 'auto-awesome'),
           savedS[0] ? h(Text, { key: 'sv', style: { color: t.green, marginTop: 10, textAlign: 'center', fontWeight: '700' } }, '✓ ' + savedS[0]) : null]),
-        h(View, { style: { height: 40 } })),
+        h(View, { style: { height: 40 + insets.bottom } })),
       h(Modal, { visible: !!subjectsS[0], transparent: true, animationType: 'slide', onRequestClose: function() { subjectsS[1](null); } },
         h(View, { style: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.7)' } },
-          h(View, { style: { backgroundColor: t.card, padding: 20, borderTopLeftRadius: 24, borderTopRightRadius: 24 } },
+          h(View, { style: { backgroundColor: t.card, padding: 20, paddingBottom: 20 + insets.bottom, borderTopLeftRadius: 24, borderTopRightRadius: 24 } },
             h(Text, { style: { color: t.textPrimary, fontSize: 18, fontWeight: '800' } }, 'Choose what to keep'),
             h(Text, { style: { color: t.textSecondary, marginTop: 2, marginBottom: 12 } }, 'We found ' + (subjectsS[0] ? subjectsS[0].list.length : 0) + ' objects. Tap the one you want as a sticker.'),
             h(ScrollView, { horizontal: true, showsHorizontalScrollIndicator: false },

@@ -24,15 +24,15 @@ const h = React.createElement;
 // ---- persistence ----------------------------------------------------------------------
 const storage = {
   _file: function() {
-    try { return require('expo-file-system').documentDirectory + 'ads_state.json'; } catch (e) { return null; }
+    try { return require('expo-file-system/legacy').documentDirectory + 'ads_state.json'; } catch (e) { return null; }
   },
   read: async function() {
-    const FS = require('expo-file-system'); const f = this._file();
+    const FS = require('expo-file-system/legacy'); const f = this._file();
     const info = await FS.getInfoAsync(f);
     return info.exists ? JSON.parse(await FS.readAsStringAsync(f)) : null;
   },
   write: async function(state) {
-    const FS = require('expo-file-system');
+    const FS = require('expo-file-system/legacy');
     await FS.writeAsStringAsync(this._file(), JSON.stringify(state));
   }
 };

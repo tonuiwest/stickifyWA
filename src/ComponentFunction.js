@@ -113,7 +113,7 @@ const ComponentFunction = function() {
 
   const styles = StyleSheet.create({});
 
-  return React.createElement(ThemeProvider, null, React.createElement(View, { style: { flex: 1 } }, React.createElement(StatusBar, { barStyle: 'light-content', backgroundColor: backgroundColor }), React.createElement(MainNavigator)));
+  return React.createElement(ThemeProvider, null, React.createElement(View, { style: { flex: 1 } }, React.createElement(StatusBar, { barStyle: 'light-content', translucent: true }), React.createElement(MainNavigator)));
 };
 
 module.exports = ComponentFunction;

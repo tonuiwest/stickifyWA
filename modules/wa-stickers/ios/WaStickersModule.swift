@@ -2,6 +2,7 @@ import ExpoModulesCore
 import UIKit
 import Vision
 import CoreImage
+import Photos
 
 // Implements WhatsApp's iOS sticker interoperability: the pack (images base64-encoded) is placed on the
 // pasteboard under "net.whatsapp.third-party.sticker-pack", then whatsapp://stickerPack is opened.
@@ -80,6 +81,21 @@ public class WaStickersModule: Module {
           promise.resolve(found)
         } catch {
           promise.reject("E_SEGMENTATION", error.localizedDescription)
+        }
+      }
+    }
+
+    // Saves a PNG to the Photos library (add-only permission).
+    AsyncFunction("saveImageToGallery") { (uri: String, displayName: String, promise: Promise) in
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        guard status == .authorized || status == .limited, let url = URL(string: uri) else {
+          promise.reject("E_DENIED", "Allow Photos access to save the sticker.")
+          return
+        }
+        PHPhotoLibrary.shared().performChanges({
+          _ = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+        }) { ok, err in
+          if ok { promise.resolve(uri) } else { promise.reject("E_SAVE", err?.localizedDescription ?? "Could not save the image") }
         }
       }
     }

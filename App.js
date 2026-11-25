@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo } from "react";
 import { AppState } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer, DarkTheme, createNavigationContainerRef } from "@react-navigation/native";
 const ComponentFunction = require("./src/ComponentFunction");
 const Ads = require("./src/ads");
@@ -32,5 +34,7 @@ export default function App() {
   }, []);
   // ComponentFunction builds the screen components; build them once so state is not reset on re-render.
   const AppComponent = useMemo(() => ComponentFunction(), []);
-  return React.createElement(NavigationContainer, { theme: navTheme, ref: navRef, onReady: openSharedImage }, AppComponent);
+  return React.createElement(GestureHandlerRootView, { style: { flex: 1, backgroundColor: "#0D0D1A" } },
+    React.createElement(SafeAreaProvider, null,
+      React.createElement(NavigationContainer, { theme: navTheme, ref: navRef, onReady: openSharedImage }, AppComponent)));
 }

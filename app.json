@@ -5,11 +5,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0D0D1A"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -20,13 +20,14 @@
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
           "whatsapp"
-        ]
+        ],
+        "NSPhotoLibraryAddUsageDescription": "Stickify saves the stickers you make to your Photos."
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#22D620"
       },
       "package": "com.yourcompany.stickify",
       "intentFilters": [
@@ -41,6 +42,17 @@
             }
           ]
         }
+      ],
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ]
     },
     "plugins": [
@@ -55,19 +67,22 @@
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 24
+            "minSdkVersion": 24,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# Stickify native module (Expo module + the ContentProvider WhatsApp reads)\n-keep class expo.modules.wastickers.** { *; }\n# Google Mobile Ads references an Android 15 class that is absent from the Android 14 SDK we compile against (only used on devices that have it)\n-dontwarn android.media.LoudnessCodecController\n-dontwarn android.media.LoudnessCodecController$OnLoudnessCodecUpdateListener\n",
+            "enableMinifyInReleaseBuilds": true
           }
         }
       ],
+      "./plugins/withAnimatedWebp",
       [
-        "expo-media-library",
+        "expo-image-picker",
         {
-          "photosPermission": "Stickify can save your stickers to your gallery.",
-          "savePhotosPermission": "Stickify saves the stickers you make to your gallery.",
-          "isAccessMediaLocationEnabled": false
+          "photosPermission": "Stickify needs your photos to make stickers from them.",
+          "cameraPermission": "Stickify uses the camera to take photos for stickers.",
+          "microphonePermission": false
         }
-      ],
-      "./plugins/withAnimatedWebp"
+      ]
     ]
   }
 }

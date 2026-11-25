@@ -14,7 +14,7 @@ const W = require('./webp');
 let captureRef = null;
 try { captureRef = require('react-native-view-shot').captureRef; } catch (e) { captureRef = null; }
 let FileSystem = null, ImageManipulator = null, Sharing = null, Wa = null;
-try { FileSystem = require('expo-file-system'); } catch (e) {}
+try { FileSystem = require('expo-file-system/legacy'); } catch (e) {}
 try { ImageManipulator = require('expo-image-manipulator'); } catch (e) {}
 try { Sharing = require('expo-sharing'); } catch (e) {}
 try { Wa = require('../modules/wa-stickers'); } catch (e) {}
@@ -72,7 +72,7 @@ module.exports = function createAnimate(t, ui) {
     const HANDLE = 16, H = 58;
     const n = props.thumbs.length || 1;
     return h(View, null,
-      h(View, { onLayout: function(e) { widthS[1](e.nativeEvent.layout.width); }, style: { height: H, borderRadius: 10, overflow: 'hidden', backgroundColor: '#12121F', flexDirection: 'row' } },
+      h(View, { onLayout: function(e) { widthS[1](e.nativeEvent.layout.width); }, style: { height: H, borderRadius: 10, overflow: 'hidden', backgroundColor: '#2A2A40', flexDirection: 'row', borderWidth: 1, borderColor: border } },
         props.thumbs.map(function(u, i) { return h(Image, { key: i, source: { uri: u }, style: { width: W0 ? W0 / n : 0, height: H }, resizeMode: 'cover' }); }),
         // dim everything outside the chosen window
         h(View, { pointerEvents: 'none', style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: left, backgroundColor: 'rgba(0,0,0,0.65)' } }),
@@ -148,7 +148,8 @@ module.exports = function createAnimate(t, ui) {
       if (r.cancelled) return;
       busyS[1]('Loading video…');
       try {
-        const info = await Wa.getVideoThumbnails(r.uri, 10, 112);
+        let info = { thumbs: [], durationMs: r.durationMs || 0 };
+        try { info = await Wa.getVideoThumbnails(r.uri, 10, 112); } catch (e) { /* strip shows without thumbnails; the controls still work */ }
         const dur = info.durationMs || r.durationMs || 0;
         if (!dur) throw new Error('Could not read the length of this video.');
         thumbsS[1](info.thumbs || []);
@@ -156,6 +157,18 @@ module.exports = function createAnimate(t, ui) {
         startS[1](0); lenS[1](Math.min(2, dur / 1000)); previewS[1]({ uri: null, loading: false });
       } catch (e) { ui.notify('Could not open video', e.message); }
       busyS[1]('');
+    };
+
+    // Fine-tune buttons: move the start by dStart seconds and/or change the length by dLen, within 1-3 s and the video.
+    const nudge = function(dStart, dLen) {
+      const v = videoS[0]; if (!v) return;
+      const dur = v.durationMs / 1000;
+      const minLen = Math.min(1, dur), maxLen = Math.min(3, dur);
+      let l = Math.max(minLen, Math.min(maxLen, lenS[0] + dLen));
+      let st = Math.max(0, Math.min(dur - l, startS[0] + dStart));
+      l = Math.min(l, dur - st);
+      startS[1](Math.round(st * 10) / 10); lenS[1](Math.round(l * 10) / 10);
+      if (cutBgS[0]) previewCut();
     };
 
     // Shows what the background removal will do to the first selected frame.
@@ -299,6 +312,12 @@ module.exports = function createAnimate(t, ui) {
               !videoS[0] ? h(Text, { key: 'vh', style: { color: t.textSecondary } }, 'Pick a short clip, then drag the orange handles to choose the 1–3 seconds you want. It is fitted to 512×512 and looped.') : null,
               videoS[0] ? label('Choose the part to use') : null,
               videoS[0] ? h(View, { key: 'ts' }, h(TrimStrip, { thumbs: thumbsS[0], durationMs: videoS[0].durationMs, start: startS[0], len: lenS[0], onLock: function(l) { scrollS[1](!l); }, onChange: function(s, l) { startS[1](s); lenS[1](l); }, onRelease: function() { if (cutBgS[0]) previewCut(); } })) : null,
+              videoS[0] ? h(View, { key: 'ts2', style: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 } },
+                tool('Start −', function() { nudge(-0.1, 0); }, false, startS[0] <= 0),
+                tool('Start +', function() { nudge(0.1, 0); }, false, startS[0] + lenS[0] >= videoS[0].durationMs / 1000),
+                tool('Shorter', function() { nudge(0, -0.5); }, false, lenS[0] <= Math.min(1, videoS[0].durationMs / 1000)),
+                tool('Longer', function() { nudge(0, 0.5); }, false, lenS[0] >= Math.min(3, videoS[0].durationMs / 1000 - startS[0]))) : null,
+              videoS[0] ? h(Text, { key: 'th', style: { color: t.textSecondary, fontSize: 11 } }, 'Drag the orange handles on the strip, or use the buttons for fine tuning. 1–3 seconds.') : null,
               videoS[0] ? label('Background') : null,
               videoS[0] ? h(View, { key: 'bg', style: { flexDirection: 'row', flexWrap: 'wrap' } },
                 tool('Keep background', function() { setBackground(false); }, !cutBgS[0]),
@@ -313,12 +332,12 @@ module.exports = function createAnimate(t, ui) {
 
         busy ? h(View, { style: { flexDirection: 'row', alignItems: 'center', marginTop: 14 } }, h(ActivityIndicator, { color: t.primary }), h(Text, { style: { color: t.textSecondary, marginLeft: 8 } }, busyS[0])) : null,
         h(Text, { style: { color: t.textSecondary, fontSize: 11, textAlign: 'center', marginTop: 16, marginHorizontal: 12 } }, 'WhatsApp animated stickers: 512×512, up to 10 s, under 500 KB. We shrink the file automatically to fit.'),
-        h(View, { style: { height: 40 } })),
+        h(View, { style: { height: 40 + insets.bottom } })),
 
       // ---- result preview ----
       h(Modal, { visible: !!r, transparent: true, animationType: 'slide', onRequestClose: function() { resultS[1](null); } },
         h(View, { style: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.75)' } },
-          r ? h(ScrollView, { style: { maxHeight: '92%' }, contentContainerStyle: { backgroundColor: t.card, padding: 20, borderTopLeftRadius: 24, borderTopRightRadius: 24, alignItems: 'center' } },
+          r ? h(ScrollView, { style: { maxHeight: '92%' }, contentContainerStyle: { backgroundColor: t.card, padding: 20, paddingBottom: 20 + insets.bottom, borderTopLeftRadius: 24, borderTopRightRadius: 24, alignItems: 'center' } },
             h(Text, { style: { color: t.textPrimary, fontSize: 18, fontWeight: '800' } }, 'Your animated sticker'),
             h(View, { style: { marginTop: 14 } }, h(FramePlayer, { frames: r.frameUris, frameMs: r.frameMs })),
             h(View, { style: { flexDirection: 'row', alignItems: 'center', marginTop: 12 } },

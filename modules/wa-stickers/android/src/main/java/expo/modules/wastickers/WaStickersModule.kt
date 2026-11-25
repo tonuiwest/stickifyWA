@@ -1,6 +1,10 @@
 package expo.modules.wastickers
 
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -102,6 +106,34 @@ class WaStickersModule : Module() {
       } catch (e: Exception) {
         segmenter.close()
         promise.reject("E_SEGMENTATION", e.message ?: "Could not read the image", e)
+      }
+    }
+
+    // Saves a PNG into Pictures/Stickify. Uses MediaStore, which needs NO storage permission on Android 10+.
+    AsyncFunction("saveImageToGallery") { uri: String, displayName: String, promise: Promise ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        promise.reject("E_UNSUPPORTED", "Saving to the gallery needs Android 10 or newer. Use Send to a chat instead.", null)
+        return@AsyncFunction
+      }
+      try {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+          put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+          put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+          put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Stickify")
+          put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val dest = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+          ?: throw IllegalStateException("Could not create the image")
+        resolver.openOutputStream(dest)?.use { out ->
+          resolver.openInputStream(Uri.parse(uri))?.use { input -> input.copyTo(out) }
+        } ?: throw IllegalStateException("Could not write the image")
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(dest, values, null, null)
+        promise.resolve(dest.toString())
+      } catch (e: Exception) {
+        promise.reject("E_SAVE", e.message ?: "Could not save the image", e)
       }
     }
 

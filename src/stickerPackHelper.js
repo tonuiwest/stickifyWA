@@ -21,7 +21,7 @@ function defaultDeps() {
   let Native = null;
   let Sharing = null;
   try { Sharing = require('expo-sharing'); } catch (e) {}
-  try { FileSystem = require('expo-file-system'); } catch (e) {}
+  try { FileSystem = require('expo-file-system/legacy'); } catch (e) {}
   try { ImageManipulator = require('expo-image-manipulator'); } catch (e) {}
   try { Native = require('../modules/wa-stickers'); } catch (e) {}
   return { FileSystem: FileSystem, ImageManipulator: ImageManipulator, Native: Native, Sharing: Sharing };

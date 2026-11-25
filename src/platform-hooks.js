@@ -43,10 +43,8 @@ exports.useCamera = function() {
   const pickImage = async function(options) {
     if (!ImagePicker) throw new Error('expo-image-picker not installed');
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (perm && perm.status !== 'granted') throw new Error('Photo library permission denied');
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: !!(options && options.allowsEditing),
         aspect: [1, 1],
         quality: 1
@@ -65,10 +63,8 @@ exports.useCamera = function() {
   const pickImages = async function(limit) {
     if (!ImagePicker) throw new Error("expo-image-picker not installed");
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (perm && perm.status !== "granted") throw new Error("Photo library permission denied");
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsMultipleSelection: true, selectionLimit: limit || 15, quality: 1
+        mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: limit || 15, quality: 1
       });
       if (!result || result.canceled || !result.assets || !result.assets.length) return { cancelled: true, uris: [] };
       return { cancelled: false, uris: result.assets.map(function(x) { return x.uri; }) };
@@ -82,9 +78,7 @@ exports.useCamera = function() {
   const pickVideo = async function() {
     if (!ImagePicker) throw new Error("expo-image-picker not installed");
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (perm && perm.status !== "granted") throw new Error("Photo library permission denied");
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Videos, allowsEditing: false, quality: 1 });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 });
       if (!result || result.canceled || !result.assets || !result.assets[0]) return { cancelled: true };
       const a = result.assets[0];
       return { cancelled: false, uri: a.uri, durationMs: a.duration || 0 };

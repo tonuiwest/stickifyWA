@@ -48,3 +48,7 @@ yarn-error.*
 # Native sources of the local Expo module must be tracked (the rules above target generated projects)
 !/modules/**/android/
 !/modules/**/ios/
+# ...but never the module's Gradle build output
+/modules/**/android/build/
+/modules/**/android/.cxx/
+/modules/**/android/.gradle/

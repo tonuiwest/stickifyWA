@@ -29,6 +29,12 @@ module.exports = {
     return native.findSubjects(uri);
   },
 
+  // Save a PNG into the gallery (Pictures/Stickify on Android; Photos on iOS). No broad storage permission needed.
+  saveImageToGallery: async function(uri, displayName) {
+    if (!native || !native.saveImageToGallery) throw new Error("Saving to the gallery needs the installed app (development build).");
+    return native.saveImageToGallery(uri, displayName || ("Stickify-" + Date.now() + ".png"));
+  },
+
   // Android: small thumbnails across the whole video for a trim strip -> { durationMs, thumbs[] }.
   getVideoThumbnails: async function(uri, count, heightPx) {
     if (!native || !native.getVideoThumbnails) throw new Error("Video import is only available in the Android app for now.");
