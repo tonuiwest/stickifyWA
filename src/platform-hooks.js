@@ -1,122 +1,116 @@
 const React = require('react');
-const { useState, useEffect } = React;
+const { useState, useEffect, useCallback } = React;
 
 exports.useQuery = function(key) {
-  var state = useState({ data: [], loading: false });
-  var data = state[0].data;
-  var setState = state[1];
-  useEffect(function() {
-    // no-op: consumer can override by populating a mock local DB
-  }, []);
-  return { data: data, loading: false, refetch: function() {} };
+  // Sticker packs are read through stickerPackHelper (see usePacks below); other keys have no backing store.
+  return { data: [], loading: false, refetch: function() {} };
 };
 
 exports.useMutation = function() {
   return { mutate: function(payload) { return Promise.resolve(payload); } };
 };
 
+// Live list of sticker packs; refreshes whenever `navigation` screen gains focus.
+exports.usePacks = function(navigation) {
+  const helper = require('./stickerPackHelper').get();
+  const dataState = useState([]);
+  const loadingState = useState(true);
+  const errorState = useState(null);
+  const refresh = useCallback(function() {
+    return helper.listPacks().then(function(p) {
+      dataState[1](p); errorState[1](null); loadingState[1](false);
+      return p;
+    }).catch(function(e) { errorState[1](e); loadingState[1](false); return []; });
+  }, []);
+  useEffect(function() {
+    refresh();
+    if (navigation && navigation.addListener) return navigation.addListener('focus', refresh);
+  }, [navigation]);
+  return { packs: dataState[0], loading: loadingState[0], error: errorState[0], refresh: refresh };
+};
+
 exports.useCamera = function() {
-  var photoState = useState(null);
-  var errorState = useState(null);
+  const photoState = useState(null);
+  const errorState = useState(null);
+  let ImagePicker = null;
+  try { ImagePicker = require('expo-image-picker'); } catch (e) { ImagePicker = null; }
 
-  var tryImagePicker = function() {
+  function firstUri(result) {
+    if (!result || result.canceled === true || result.cancelled === true) return null;
+    return result.uri || (result.assets && result.assets[0] && result.assets[0].uri) || null;
+  }
+
+  const pickImage = async function(options) {
+    if (!ImagePicker) throw new Error('expo-image-picker not installed');
     try {
-      return require('expo-image-picker');
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm && perm.status !== 'granted') throw new Error('Photo library permission denied');
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: !!(options && options.allowsEditing),
+        aspect: [1, 1],
+        quality: 1
+      });
+      const uri = firstUri(result);
+      if (!uri) return { cancelled: true };
+      photoState[1](uri);
+      return { cancelled: false, uri: uri };
     } catch (e) {
-      return null;
+      errorState[1](e);
+      return { cancelled: true, error: e };
     }
   };
 
-  var ImagePicker = tryImagePicker();
-
-  // Avoid requiring the optional native crop-picker at runtime to prevent bundler/runtime errors
-  var tryImageCropPicker = function() {
-    // If you need react-native-image-crop-picker, install it and remove this guard.
-    return null;
-  };
-
-  var ImageCropPicker = null; // tryImageCropPicker();
-
-  var pickImageImpl = function(options) {
-    if (!ImagePicker) {
-      return Promise.reject(new Error('expo-image-picker not installed'));
+  // Several photos at once (batch pack creation). Returns { cancelled, uris[] }.
+  const pickImages = async function(limit) {
+    if (!ImagePicker) throw new Error("expo-image-picker not installed");
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm && perm.status !== "granted") throw new Error("Photo library permission denied");
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsMultipleSelection: true, selectionLimit: limit || 15, quality: 1
+      });
+      if (!result || result.canceled || !result.assets || !result.assets.length) return { cancelled: true, uris: [] };
+      return { cancelled: false, uris: result.assets.map(function(x) { return x.uri; }) };
+    } catch (e) {
+      errorState[1](e);
+      return { cancelled: true, uris: [], error: e };
     }
-    return (async function() {
-      try {
-        // If react-native-image-crop-picker is available and a shape is requested, use it for richer cropping
-        if (ImageCropPicker && options && options.cropShape) {
-          var cropOpts = { width: 512, height: 512, cropping: true };
-          if (options.cropShape === 'circle') cropOpts.cropperCircleOverlay = true;
-          // rounded/oval shapes are supported via UI overlay only; most libraries return rectangular bitmap
-          var cropRes = await ImageCropPicker.openPicker(Object.assign(cropOpts, options || {}));
-          if (!cropRes) return { cancelled: true };
-          var uri = cropRes.path || cropRes.uri || null;
-          if (!uri) return { cancelled: true };
-          photoState[1](uri);
-          return { cancelled: false, uri: uri };
-        }
-
-        var perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (perm && perm.status !== 'granted') {
-          throw new Error('Permission denied');
-        }
-        var result = await ImagePicker.launchImageLibraryAsync(Object.assign({ allowsEditing: !!(options && options.allowsEditing), quality: 0.9, base64: false }, options || {}));
-        // support both legacy and new result shapes
-        if (!result) return { cancelled: true };
-        if (result.cancelled === true) return { cancelled: true };
-        var uri = result.uri || (result.assets && result.assets[0] && result.assets[0].uri) || null;
-        if (!uri) return { cancelled: true };
-        photoState[1](uri);
-        return { cancelled: false, uri: uri };
-      } catch (e) {
-        errorState[1](e);
-        return { cancelled: true, error: e };
-      }
-    })();
   };
 
-  var takePhotoImpl = function(options) {
-    if (!ImagePicker) {
-      return Promise.reject(new Error('expo-image-picker not installed'));
+  // A short video for the animated sticker maker. Returns { cancelled, uri, durationMs }.
+  const pickVideo = async function() {
+    if (!ImagePicker) throw new Error("expo-image-picker not installed");
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm && perm.status !== "granted") throw new Error("Photo library permission denied");
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Videos, allowsEditing: false, quality: 1 });
+      if (!result || result.canceled || !result.assets || !result.assets[0]) return { cancelled: true };
+      const a = result.assets[0];
+      return { cancelled: false, uri: a.uri, durationMs: a.duration || 0 };
+    } catch (e) {
+      errorState[1](e);
+      return { cancelled: true, error: e };
     }
-    return (async function() {
-      try {
-        // Prefer native cropper for camera if available and cropShape requested
-        if (ImageCropPicker && options && options.cropShape) {
-          var camOpts = { width: 512, height: 512, cropping: true };
-          if (options.cropShape === 'circle') camOpts.cropperCircleOverlay = true;
-          var camRes = await ImageCropPicker.openCamera(Object.assign(camOpts, options || {}));
-          if (!camRes) return { cancelled: true };
-          var uri = camRes.path || camRes.uri || null;
-          if (!uri) return { cancelled: true };
-          photoState[1](uri);
-          return { cancelled: false, uri: uri };
-        }
-
-        var perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (perm && perm.status !== 'granted') {
-          throw new Error('Camera permission denied');
-        }
-        var result = await ImagePicker.launchCameraAsync(Object.assign({ allowsEditing: !!(options && options.allowsEditing), quality: 0.9 }, options || {}));
-        if (!result) return { cancelled: true };
-        if (result.cancelled === true) return { cancelled: true };
-        var uri = result.uri || (result.assets && result.assets[0] && result.assets[0].uri) || null;
-        if (!uri) return { cancelled: true };
-        photoState[1](uri);
-        return { cancelled: false, uri: uri };
-      } catch (e) {
-        errorState[1](e);
-        return { cancelled: true, error: e };
-      }
-    })();
   };
 
-  return {
-    takePhoto: takePhotoImpl,
-    pickImage: pickImageImpl,
-    photo: photoState[0],
-    error: errorState[0]
+  const takePhoto = async function(options) {
+    if (!ImagePicker) throw new Error('expo-image-picker not installed');
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (perm && perm.status !== 'granted') throw new Error('Camera permission denied');
+      const result = await ImagePicker.launchCameraAsync({ allowsEditing: !!(options && options.allowsEditing), aspect: [1, 1], quality: 1 });
+      const uri = firstUri(result);
+      if (!uri) return { cancelled: true };
+      photoState[1](uri);
+      return { cancelled: false, uri: uri };
+    } catch (e) {
+      errorState[1](e);
+      return { cancelled: true, error: e };
+    }
   };
+
+  return { takePhoto: takePhoto, pickImage: pickImage, pickImages: pickImages, pickVideo: pickVideo, photo: photoState[0], error: errorState[0] };
 };
 
 exports.useShare = function() {
@@ -126,12 +120,31 @@ exports.useShare = function() {
   };
 };
 
+// Document picker, used to import ready-made animated WebP stickers.
 exports.useFilePicker = function() {
-  var fileState = useState(null);
-  return {
-    pickDocument: function() { return Promise.resolve({ cancelled: true }); },
-    lastFile: fileState[0],
-    isLoading: false,
-    error: null
+  const fileState = useState(null);
+  const loadingState = useState(false);
+  const errorState = useState(null);
+  const pickDocument = async function(options) {
+    let DocumentPicker = null;
+    try { DocumentPicker = require('expo-document-picker'); } catch (e) { DocumentPicker = null; }
+    if (!DocumentPicker) throw new Error('expo-document-picker not installed');
+    loadingState[1](true);
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: (options && options.type) || '*/*',
+        copyToCacheDirectory: true,
+        multiple: false
+      });
+      if (!res || res.canceled || !res.assets || !res.assets[0]) return { cancelled: true };
+      fileState[1](res.assets[0]);
+      return { cancelled: false, uri: res.assets[0].uri, name: res.assets[0].name, mimeType: res.assets[0].mimeType };
+    } catch (e) {
+      errorState[1](e);
+      throw e;
+    } finally {
+      loadingState[1](false);
+    }
   };
+  return { pickDocument: pickDocument, lastFile: fileState[0], isLoading: loadingState[0], error: errorState[0] };
 };

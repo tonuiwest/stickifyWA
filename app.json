@@ -15,26 +15,59 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.yourcompany.stickify",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "whatsapp"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.yourcompany.stickify"
-    }
-    ,
+      "package": "com.yourcompany.stickify",
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "image/*"
+            }
+          ]
+        }
+      ]
+    },
     "plugins": [
       [
         "react-native-google-mobile-ads",
-        {                
-          "android_app_id": "ca-app-pub-7561161015961675~5014464620",
-          "ios_app_id": "ca-app-pub-7561161015961675~5014464620",
-          "androidAppId": "ca-app-pub-7561161015961675~5014464620",
-          "iosAppId": "ca-app-pub-7561161015961675~5014464620"
+        {
+          "androidAppId": "ca-app-pub-7561161015961675~6743757260",
+          "iosAppId": "ca-app-pub-7561161015961675~6743757260"
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 24
+          }
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Stickify can save your stickers to your gallery.",
+          "savePhotosPermission": "Stickify saves the stickers you make to your gallery.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      "./plugins/withAnimatedWebp"
     ]
   }
 }

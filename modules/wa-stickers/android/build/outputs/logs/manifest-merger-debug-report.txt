@@ -1,0 +1,46 @@
+-- Merging decision tree log ---
+manifest
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:1:1-21:12
+INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:1:1-21:12
+	package
+		INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:1:11-69
+queries
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:4:3-7:13
+package#com.whatsapp
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:5:5-44
+	android:name
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:5:14-41
+package#com.whatsapp.w4b
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:6:5-48
+	android:name
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:6:14-45
+application
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:9:3-20:17
+meta-data#com.google.mlkit.vision.DEPENDENCIES
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:11:5-102
+	android:value
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:11:68-99
+	android:name
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:11:16-67
+provider#expo.modules.wastickers.StickerContentProvider
+ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:14:5-19:60
+	android:readPermission
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:19:7-57
+	android:enabled
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:17:7-29
+	android:authorities
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:16:7-68
+	android:exported
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:18:7-30
+	android:name
+		ADDED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml:15:7-68
+uses-sdk
+INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml
+INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from C:\DEV\stickifyWA\modules\wa-stickers\android\src\main\AndroidManifest.xml

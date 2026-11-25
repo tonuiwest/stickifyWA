@@ -1,0 +1,23 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.wastickers'
+version = '1.0.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useDefaultAndroidSdkVersions()
+
+dependencies {
+  // On-device subject segmentation (background removal). Needs minSdk 24; the model is served by Google Play services.
+  implementation 'com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1'
+}
+
+android {
+  namespace "expo.modules.wastickers"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

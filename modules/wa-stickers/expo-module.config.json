@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["WaStickersModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.wastickers.WaStickersModule"]
+  }
+}
