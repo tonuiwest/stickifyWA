@@ -1,5 +1,7 @@
 package expo.modules.wastickers
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
 import android.os.Build
@@ -11,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -18,8 +21,12 @@ import android.content.Context
 import expo.modules.kotlin.Promise
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import android.content.pm.PackageManager
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -29,6 +36,11 @@ class WaStickersModule : Module() {
 
   // Latest ACTION_SEND intent delivered while the app was already running (see OnNewIntent below).
   private var pendingIntent: Intent? = null
+
+  private var videoPick: Promise? = null
+
+  private val cutoutQueue = Executors.newSingleThreadExecutor()
+  private val cancelledJobs: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
   private fun isInstalled(pkg: String): Boolean = try {
     context.packageManager.getPackageInfo(pkg, 0)
@@ -44,69 +56,110 @@ class WaStickersModule : Module() {
       isInstalled("com.whatsapp") || isInstalled("com.whatsapp.w4b")
     }
 
+    Events("onCutoutProgress", "onPreviewFrame")
+
+    // Downloads the segmentation model ahead of time (a no-op once installed). Resolves false if it is not ready yet.
+    AsyncFunction("prepareBackgroundRemoval") { promise: Promise ->
+      val ctx = context
+      Thread {
+        val segmenter = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
+        try {
+          SegmentationModel.ensureReady(ctx, segmenter)
+          promise.resolve(true)
+        } catch (e: Exception) {
+          promise.resolve(false)
+        } finally {
+          segmenter.close()
+        }
+      }.start()
+    }
+
     // Cuts the main subject out of a photo. Returns a file:// URI of a transparent PNG.
     AsyncFunction("removeBackground") { uri: String, promise: Promise ->
       val ctx = context
-      val segmenter = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundBitmap().build())
-      try {
-        val image = InputImage.fromFilePath(ctx, Uri.parse(uri))
-        segmenter.process(image)
-          .addOnSuccessListener { result ->
-            val bmp: Bitmap? = result.foregroundBitmap
-            if (bmp == null) {
-              promise.reject("E_NO_SUBJECT", "No clear subject was found in this photo.", null)
-            } else {
-              try {
-                val out = File(ctx.cacheDir, "cutout_" + System.currentTimeMillis() + ".png")
-                FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                promise.resolve(Uri.fromFile(out).toString())
-              } catch (e: Exception) {
-                promise.reject("E_WRITE", e.message, e)
-              }
-            }
+      Thread {
+        val segmenter = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundBitmap().build())
+        try {
+          SegmentationModel.ensureReady(ctx, segmenter)
+          val image = InputImage.fromFilePath(ctx, Uri.parse(uri))
+          val result = SegmentationModel.withRetry { Tasks.await(segmenter.process(image), 30, TimeUnit.SECONDS) }
+          val bmp: Bitmap? = result.foregroundBitmap
+          if (bmp == null) {
+            promise.reject("E_NO_SUBJECT", "No clear subject was found in this photo.", null)
+          } else {
+            val out = File(ctx.cacheDir, "cutout_" + System.currentTimeMillis() + ".png")
+            FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            promise.resolve(Uri.fromFile(out).toString())
           }
-          .addOnFailureListener { e -> promise.reject("E_SEGMENTATION", e.message ?: "Background removal failed", e) }
-          .addOnCompleteListener { segmenter.close() }
-      } catch (e: Exception) {
-        segmenter.close()
-        promise.reject("E_SEGMENTATION", e.message ?: "Could not read the image", e)
-      }
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Exception) {
+          promise.reject("E_SEGMENTATION", e.message ?: "Background removal failed", e)
+        } finally {
+          segmenter.close()
+        }
+      }.start()
     }
 
     // Finds each separate subject in a busy photo. Returns up to 6 cut-outs (largest first), each a cropped
     // transparent PNG: [{ uri, width, height, x, y }]. The caller lets the user tap the one they want.
     AsyncFunction("findSubjects") { uri: String, promise: Promise ->
       val ctx = context
-      val options = SubjectSegmenterOptions.Builder()
-        .enableMultipleSubjects(SubjectSegmenterOptions.SubjectResultOptions.Builder().enableSubjectBitmap().build())
-        .build()
-      val segmenter = SubjectSegmentation.getClient(options)
-      try {
-        val image = InputImage.fromFilePath(ctx, Uri.parse(uri))
-        segmenter.process(image)
-          .addOnSuccessListener { result ->
-            try {
-              val stamp = System.currentTimeMillis()
-              val found = result.subjects
-                .filter { it.bitmap != null }
-                .sortedByDescending { it.width * it.height }
-                .take(6)
-                .mapIndexed { i, sub ->
-                  val f = File(ctx.cacheDir, "subject_" + stamp + "_" + i + ".png")
-                  FileOutputStream(f).use { sub.bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                  mapOf("uri" to Uri.fromFile(f).toString(), "width" to sub.width, "height" to sub.height, "x" to sub.startX, "y" to sub.startY)
-                }
-              promise.resolve(found)
-            } catch (e: Exception) {
-              promise.reject("E_WRITE", e.message, e)
+      Thread {
+        val options = SubjectSegmenterOptions.Builder()
+          .enableMultipleSubjects(SubjectSegmenterOptions.SubjectResultOptions.Builder().enableSubjectBitmap().build())
+          .build()
+        val segmenter = SubjectSegmentation.getClient(options)
+        try {
+          SegmentationModel.ensureReady(ctx, segmenter)
+          val image = InputImage.fromFilePath(ctx, Uri.parse(uri))
+          val result = SegmentationModel.withRetry { Tasks.await(segmenter.process(image), 30, TimeUnit.SECONDS) }
+          val stamp = System.currentTimeMillis()
+          val found = result.subjects
+            .filter { it.bitmap != null }
+            .sortedByDescending { it.width * it.height }
+            .take(6)
+            .mapIndexed { i, sub ->
+              val f = File(ctx.cacheDir, "subject_" + stamp + "_" + i + ".png")
+              FileOutputStream(f).use { sub.bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+              mapOf("uri" to Uri.fromFile(f).toString(), "width" to sub.width, "height" to sub.height, "x" to sub.startX, "y" to sub.startY)
             }
+          promise.resolve(found)
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Exception) {
+          promise.reject("E_SEGMENTATION", e.message ?: "Subject detection failed", e)
+        } finally {
+          segmenter.close()
+        }
+      }.start()
+    }
+
+    // Video clip -> background-free 512x512 PNG frames (file:// URIs, in order). One job runs at a time; progress is
+    // reported through onCutoutProgress and a job can be dropped with cancelCutout (see BackgroundCutout.kt).
+    AsyncFunction("cutoutVideoFrames") { uri: String, startMs: Double, durationMs: Double, fps: Int, job: String, promise: Promise ->
+      val ctx = context
+      cutoutQueue.execute {
+        try {
+          val frames = VideoCutout.run(ctx, uri, startMs, durationMs, fps, { cancelledJobs.contains(job) }) { stage, done, total ->
+            sendEvent("onCutoutProgress", mapOf("job" to job, "stage" to stage, "done" to done, "total" to total))
           }
-          .addOnFailureListener { e -> promise.reject("E_SEGMENTATION", e.message ?: "Subject detection failed", e) }
-          .addOnCompleteListener { segmenter.close() }
-      } catch (e: Exception) {
-        segmenter.close()
-        promise.reject("E_SEGMENTATION", e.message ?: "Could not read the image", e)
+          promise.resolve(frames)
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Exception) {
+          promise.reject("E_SEGMENTATION", e.message ?: "Background removal failed", e)
+        } catch (e: OutOfMemoryError) {
+          promise.reject("E_MEMORY", "Not enough memory for this clip. Choose a shorter part and try again.", null)
+        } finally {
+          cancelledJobs.remove(job)
+        }
       }
+    }
+
+    Function("cancelCutout") { job: String ->
+      cancelledJobs.add(job)
+      Unit
     }
 
     // Saves a PNG into Pictures/Stickify. Uses MediaStore, which needs NO storage permission on Android 10+.
@@ -137,6 +190,40 @@ class WaStickersModule : Module() {
       }
     }
 
+    // Opens the system video picker and resolves with the video's content:// URI (null if cancelled). The video is read
+    // where it is: copying it into the app first takes ages for long clips and can fill the phone's storage.
+    AsyncFunction("pickVideo") { promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject("E_PICKER", "The gallery cannot be opened right now.", null)
+        return@AsyncFunction
+      }
+      // Full-size copies left behind by earlier picks.
+      File(context.cacheDir, "ImagePicker").listFiles { f -> f.extension == "mp4" }?.forEach { it.delete() }
+      videoPick?.resolve(null)
+      videoPick = promise
+      val anyPicker = Intent(Intent.ACTION_GET_CONTENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE)
+      val first = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*") else anyPicker
+      try {
+        try {
+          activity.startActivityForResult(first, PICK_VIDEO_REQUEST)
+        } catch (e: ActivityNotFoundException) {
+          activity.startActivityForResult(anyPicker, PICK_VIDEO_REQUEST)
+        }
+      } catch (e: Exception) {
+        videoPick = null
+        promise.reject("E_PICKER", "No app on this phone can pick a video.", e)
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    OnActivityResult { _, result ->
+      if (result.requestCode == PICK_VIDEO_REQUEST) {
+        val waiting = videoPick
+        videoPick = null
+        waiting?.resolve(if (result.resultCode == Activity.RESULT_OK) result.data?.data?.toString() else null)
+      }
+    }
+
     // Evenly spaced small thumbnails across a whole video, for the trim strip: { durationMs, thumbs: [file:// URIs] }.
     AsyncFunction("getVideoThumbnails") { uri: String, count: Int, heightPx: Int, promise: Promise ->
       val ctx = context
@@ -164,6 +251,26 @@ class WaStickersModule : Module() {
       } finally {
         try { retriever.release() } catch (e: Exception) { }
       }
+    }
+
+    // Small preview frames for the trim screen. Each is announced through onPreviewFrame as soon as it is decoded; the
+    // promise resolves with all of them in time order. cancelCutout(job) stops it (see VideoPreview.kt).
+    AsyncFunction("getVideoPreviewFrames") { uri: String, startMs: Double, durationMs: Double, fps: Int, size: Int, job: String, promise: Promise ->
+      val ctx = context
+      Thread {
+        try {
+          val frames = VideoPreview.run(ctx, uri, startMs, durationMs, fps, size, { cancelledJobs.contains(job) }) { index, total, frame ->
+            sendEvent("onPreviewFrame", mapOf("job" to job, "index" to index, "total" to total, "uri" to frame))
+          }
+          promise.resolve(frames)
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Exception) {
+          promise.reject("E_FRAMES", e.message ?: "Could not read this video", e)
+        } finally {
+          cancelledJobs.remove(job)
+        }
+      }.start()
     }
 
     // Grabs evenly spaced frames from a video, each fitted (contain) onto a transparent 512x512 PNG.
@@ -241,5 +348,6 @@ class WaStickersModule : Module() {
 
   companion object {
     const val ADD_PACK_REQUEST = 200
+    const val PICK_VIDEO_REQUEST = 201
   }
 }

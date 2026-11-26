@@ -76,8 +76,15 @@ exports.useCamera = function() {
 
   // A short video for the animated sticker maker. Returns { cancelled, uri, durationMs }.
   const pickVideo = async function() {
-    if (!ImagePicker) throw new Error("expo-image-picker not installed");
+    let Wa = null;
+    try { Wa = require('../modules/wa-stickers'); } catch (e) { Wa = null; }
+    if (!ImagePicker && !(Wa && Wa.canPickVideo)) throw new Error("expo-image-picker not installed");
     try {
+      // Our own picker returns at once; expo-image-picker would first copy the whole video.
+      if (Wa && Wa.canPickVideo) {
+        const uri = await Wa.pickVideo();
+        return uri ? { cancelled: false, uri: uri, durationMs: 0 } : { cancelled: true };
+      }
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 });
       if (!result || result.canceled || !result.assets || !result.assets[0]) return { cancelled: true };
       const a = result.assets[0];

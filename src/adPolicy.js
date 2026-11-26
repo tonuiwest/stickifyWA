@@ -7,9 +7,10 @@ const POLICY = {
   REWARD_ADS_REQUIRED: 3,
   AD_FREE_MS: 10 * 60 * 1000,
 
-  // Interstitial: only at a natural break (right after a sticker was saved), never more often than this.
-  INTERSTITIAL_EVERY_N_SAVES: 3,
-  MIN_GAP_BETWEEN_FULLSCREEN_MS: 3 * 60 * 1000,
+  // Interstitial: only at a natural break (right after something was saved or shared). It needs this many saves/shares
+  // since the last full-screen ad (so the first one is always free) AND this much time.
+  INTERSTITIAL_EVERY_N_ACTIONS: 2,
+  MIN_GAP_BETWEEN_FULLSCREEN_MS: 2 * 60 * 1000,
 
   // App-open: only when coming back to the app after a real absence, rarely, and never in the first session.
   APP_OPEN_MIN_BACKGROUND_MS: 5 * 60 * 1000,
@@ -18,7 +19,7 @@ const POLICY = {
 };
 
 function freshState() {
-  return { adFreeUntil: 0, rewardProgress: 0, saves: 0, sessions: 0, lastFullscreenAt: 0, lastAppOpenAt: 0 };
+  return { adFreeUntil: 0, rewardProgress: 0, actionsSinceAd: 0, sessions: 0, lastFullscreenAt: 0, lastAppOpenAt: 0 };
 }
 
 function create(storage, now, overrides) {
@@ -76,19 +77,21 @@ function create(storage, now, overrides) {
     async recordFullscreenShown(kind) {
       await load();
       state.lastFullscreenAt = clock();
+      if (kind !== 'appOpen') state.actionsSinceAd = 0;
       if (kind === 'appOpen') state.lastAppOpenAt = clock();
       await persist();
     },
 
     async recordSessionStart() { await load(); state.sessions += 1; await persist(); },
 
-    // Call once per successfully saved sticker. Returns true if an interstitial may be shown now.
-    async shouldShowInterstitialAfterSave() {
+    // Call once per successful save or share. Returns true if an interstitial may be shown now. If it cannot be (too
+    // soon, or no ad loaded) the count is kept, so the next save or share gets the chance.
+    async shouldShowInterstitialAfterAction() {
       await load();
-      state.saves += 1;
+      state.actionsSinceAd += 1;
       await persist();
       if (isAdFree()) return false;
-      if (state.saves % P.INTERSTITIAL_EVERY_N_SAVES !== 0) return false;
+      if (state.actionsSinceAd < P.INTERSTITIAL_EVERY_N_ACTIONS) return false;
       return clock() - state.lastFullscreenAt >= P.MIN_GAP_BETWEEN_FULLSCREEN_MS;
     },
 

@@ -55,30 +55,37 @@ test('a absurd stored expiry (clock tampering) is discarded', async () => {
   assert.strictEqual(p.isAdFree(), false);
 });
 
-test('interstitial: only every 3rd save once the gap since the last ad has passed', async () => {
+const act = (p) => p.shouldShowInterstitialAfterAction();
+
+test('interstitial: first save/share is free, then every 2nd once the gap has passed', async () => {
   const e = env(); const p = e.mk();
   e.advance(10 * MIN);
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), false); // 1
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), false); // 2
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), true);  // 3
+  assert.strictEqual(await act(p), false); // 1
+  assert.strictEqual(await act(p), true);  // 2
   await p.recordFullscreenShown('interstitial');
   e.advance(5 * MIN);
-  for (let i = 0; i < 2; i++) assert.strictEqual(await p.shouldShowInterstitialAfterSave(), false); // 4,5
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), true);  // 6, gap satisfied
+  assert.strictEqual(await act(p), false);
+  assert.strictEqual(await act(p), true);
+});
+
+test('interstitial: a missed chance carries over to the next save/share', async () => {
+  const e = env(); const p = e.mk();
+  e.advance(10 * MIN);
+  await act(p);
+  assert.strictEqual(await act(p), true);  // allowed, but suppose no ad was loaded
+  assert.strictEqual(await act(p), true);
 });
 
 test('interstitial respects the gap and ad-free state', async () => {
   const e = env(); const p = e.mk();
   e.advance(10 * MIN);
-  await p.shouldShowInterstitialAfterSave(); await p.shouldShowInterstitialAfterSave();
   await p.recordFullscreenShown('rewarded');                       // an ad was just shown
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), false, 'too soon after another full-screen ad');
-  for (let i = 0; i < 2; i++) await p.shouldShowInterstitialAfterSave();
-  e.advance(4 * MIN);
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), true, 'save #6: multiple of 3 and the gap has passed');
+  await act(p);
+  assert.strictEqual(await act(p), false, 'too soon after another full-screen ad');
+  e.advance(2 * MIN);
+  assert.strictEqual(await act(p), true, 'the gap has passed');
   await unlock(p);
-  await p.shouldShowInterstitialAfterSave(); await p.shouldShowInterstitialAfterSave();
-  assert.strictEqual(await p.shouldShowInterstitialAfterSave(), false, 'ad-free');
+  assert.strictEqual(await act(p), false, 'ad-free');
 });
 
 test('app-open: not in first session, needs >=5 min away, 4 h cooldown, not ad-free', async () => {

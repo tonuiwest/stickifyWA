@@ -1,5 +1,5 @@
-// AdMob ids. Debug builds always use Google's test units so you never click your own live ads
-// (which can get the AdMob account suspended).
+// AdMob ids. Debug builds and test builds (EXPO_PUBLIC_TEST_ADS=1, set for the EAS "preview" profile) use Google's
+// test units so nobody clicks live ads while testing (which can get the AdMob account suspended).
 let TestIds = {};
 try { TestIds = require('react-native-google-mobile-ads').TestIds || {}; } catch (e) {}
 
@@ -23,4 +23,7 @@ const TEST = {
   rewardedInterstitial: TestIds.REWARDED_INTERSTITIAL
 };
 
-module.exports = { UNITS: (typeof __DEV__ !== 'undefined' && __DEV__) ? TEST : LIVE, LIVE: LIVE };
+// Expo only inlines the variable when it is written exactly as process.env.EXPO_PUBLIC_...
+const useTestUnits = (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.EXPO_PUBLIC_TEST_ADS === '1';
+
+module.exports = { UNITS: useTestUnits ? TEST : LIVE, LIVE: LIVE };

@@ -3,12 +3,13 @@
 
 const React = require('react');
 const { useState, useEffect, useRef } = React;
-const { View, Text, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Image, PanResponder } = require('react-native');
+const { View, Text, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Image, PanResponder, Pressable } = require('react-native');
 const { MaterialIcons } = require('@expo/vector-icons');
 const { useSafeAreaInsets } = require('react-native-safe-area-context');
 const { useCamera } = require('./platform-hooks');
 const Packs = require('./stickerPackHelper');
 const Animator = require('./animator');
+const Trim = require('./trim');
 const W = require('./webp');
 
 let captureRef = null;
@@ -21,71 +22,107 @@ try { Wa = require('../modules/wa-stickers'); } catch (e) {}
 
 const h = React.createElement;
 const CANVAS = 260;
+const PREVIEW_FPS = 5; // enough to judge the clip, and quick to decode
 const IDLE = { x: 0, y: 0, scale: 1, rotation: 0 };
 const sleep = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
 
 module.exports = function createAnimate(t, ui) {
   const border = t.border || '#262642';
 
-  // Filmstrip of the whole video with a draggable window: drag the left/right handle to set start and end, or the
-  // middle to slide the window. Length is limited to 1-3 s (WhatsApp animated stickers).
-  const MIN_LEN = 1, MAX_LEN = 3;
-  const clamp = function(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
-  const round1 = function(x) { return Math.round(x * 10) / 10; };
+  // Filmstrip of the whole video with a draggable window (1-3 s). One gesture handler covers the whole strip and picks
+  // what the finger grabbed: either end (slim handles, wide touch zones), the middle to slide, or anywhere else to
+  // bring the window there and keep dragging.
+  // The thumbnails never change while dragging, so they are memoised: moving the window must not redraw them.
+  const ThumbRow = React.memo(function(props) {
+    const n = props.thumbs.length || 1;
+    return h(View, { style: { flexDirection: 'row' } },
+      props.thumbs.map(function(u, i) { return h(Image, { key: i, source: { uri: u }, style: { width: props.width ? props.width / n : 0, height: props.height }, resizeMode: 'cover' }); }));
+  });
 
+  // While a finger is down only THIS component re-renders (local state). The rest of the screen hears about the new
+  // selection once, on release (onCommit) - re-rendering the whole screen on every touch move is what made it laggy.
   const TrimStrip = function(props) {
     const widthS = useState(0);
+    const selS = useState({ start: props.start, len: props.len });
+    const activeS = useState(null); // 'left' | 'right' | 'move' while dragging
     const dur = props.durationMs / 1000;
-    const minLen = Math.min(MIN_LEN, dur);
-    const maxLen = Math.min(MAX_LEN, dur);
+    const sel = selS[0];
+    const dragging = useRef(false);
+    const latest = useRef(sel);
+    latest.current = sel;
     const live = useRef(null);
-    live.current = { start: props.start, len: props.len, width: widthS[0], dur: dur, minLen: minLen, maxLen: maxLen, props: props };
+    live.current = { width: widthS[0], dur: dur, props: props };
     const grab = useRef(null);
+    const H = 48, PAD = 16, HANDLE = 8;
 
-    const make = function(kind) {
-      return PanResponder.create({
+    // Follow the parent when it changes the selection (new video picked), but never while dragging.
+    useEffect(function() { if (!dragging.current) selS[1]({ start: props.start, len: props.len }); }, [props.start, props.len]);
+
+    const update = function(r) {
+      const c = latest.current;
+      if (r.start !== c.start || r.len !== c.len) { latest.current = r; selS[1](r); } // skip no-op updates
+    };
+    const finish = function() {
+      if (!grab.current) return;
+      grab.current = null; dragging.current = false; activeS[1](null);
+      if (live.current.props.onLock) live.current.props.onLock(false);
+      if (live.current.props.onCommit) live.current.props.onCommit(latest.current.start, latest.current.len);
+    };
+    const pan = useRef(null);
+    if (!pan.current) {
+      pan.current = PanResponder.create({
+        // Claim the touch (and keep it): the page's ScrollView must never steal a drag from the strip.
         onStartShouldSetPanResponder: function() { return true; },
+        onStartShouldSetPanResponderCapture: function() { return true; },
         onMoveShouldSetPanResponder: function() { return true; },
+        onMoveShouldSetPanResponderCapture: function() { return true; },
         onPanResponderTerminationRequest: function() { return false; },
-        onPanResponderGrant: function() {
-          grab.current = { start: live.current.start, len: live.current.len };
-          if (live.current.props.onLock) live.current.props.onLock(true);
+        onPanResponderGrant: function(e) {
+          const L = live.current;
+          const x = e.nativeEvent.locationX - PAD;
+          let kind = Trim.pickTarget(x, latest.current, L.width, L.dur);
+          dragging.current = true;
+          if (L.props.onLock) L.props.onLock(true);
+          if (kind === 'jump') { update(Trim.applyTap(x, latest.current, L.width, L.dur)); kind = 'move'; }
+          grab.current = { kind: kind, start: latest.current.start, len: latest.current.len };
+          activeS[1](kind);
         },
         onPanResponderMove: function(e, g) {
-          const L = live.current; if (!L.width || !grab.current) return;
-          const ds = (g.dx / L.width) * L.dur;
-          let s = grab.current.start, l = grab.current.len;
-          if (kind === 'move') s = clamp(s + ds, 0, L.dur - l);
-          else if (kind === 'left') { const end = s + l; s = clamp(s + ds, Math.max(0, end - L.maxLen), end - L.minLen); l = end - s; }
-          else l = clamp(l + ds, L.minLen, Math.min(L.maxLen, L.dur - s));
-          L.props.onChange(round1(s), round1(l));
+          const gr = grab.current; if (!gr) return;
+          update(Trim.applyDrag(gr.kind, gr, g.dx, live.current.width, live.current.dur));
         },
-        onPanResponderRelease: function() { grab.current = null; if (live.current.props.onLock) live.current.props.onLock(false); if (live.current.props.onRelease) live.current.props.onRelease(); },
-        onPanResponderTerminate: function() { grab.current = null; if (live.current.props.onLock) live.current.props.onLock(false); }
+        onPanResponderRelease: finish,
+        onPanResponderTerminate: finish
       });
-    };
-    const pans = useRef({ move: make('move'), left: make('left'), right: make('right') }).current;
+    }
 
     const W0 = widthS[0];
-    const left = W0 ? (props.start / dur) * W0 : 0;
-    const wdt = W0 ? (props.len / dur) * W0 : 0;
-    const HANDLE = 16, H = 58;
-    const n = props.thumbs.length || 1;
+    const left = W0 ? (sel.start / dur) * W0 : 0;
+    const wdt = W0 ? (sel.len / dur) * W0 : 0;
+    const dim = 'rgba(0,0,0,0.6)';
+    // A slim bar just OUTSIDE the window, so it never covers the frames you are choosing.
+    const handle = function(kind, x) {
+      const on = activeS[0] === kind;
+      const w = on ? HANDLE + 4 : HANDLE;
+      return h(View, { style: { position: 'absolute', left: PAD + x - (kind === 'left' ? w : 0), top: on ? 2 : 6, width: w, height: H + (on ? 12 : 4), borderRadius: 5, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center' } },
+        h(View, { style: { width: 2, height: 16, borderRadius: 1, backgroundColor: '#FFF' } }));
+    };
+    const time = function(txt, on) { return h(Text, { style: { color: on ? t.primary : t.textSecondary, fontSize: 12, fontWeight: on ? '800' : '400' } }, txt); };
     return h(View, null,
-      h(View, { onLayout: function(e) { widthS[1](e.nativeEvent.layout.width); }, style: { height: H, borderRadius: 10, overflow: 'hidden', backgroundColor: '#2A2A40', flexDirection: 'row', borderWidth: 1, borderColor: border } },
-        props.thumbs.map(function(u, i) { return h(Image, { key: i, source: { uri: u }, style: { width: W0 ? W0 / n : 0, height: H }, resizeMode: 'cover' }); }),
-        // dim everything outside the chosen window
-        h(View, { pointerEvents: 'none', style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: left, backgroundColor: 'rgba(0,0,0,0.65)' } }),
-        h(View, { pointerEvents: 'none', style: { position: 'absolute', left: left + wdt, top: 0, bottom: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.65)' } })),
-      // window + handles (outside the clipped strip so the handles can be grabbed at the very edges)
-      W0 ? h(View, { style: { position: 'absolute', left: left - HANDLE / 2, top: -3, width: wdt + HANDLE, height: H + 6 } },
-        h(View, Object.assign({ style: { position: 'absolute', left: HANDLE / 2, right: HANDLE / 2, top: 0, bottom: 0, borderTopWidth: 3, borderBottomWidth: 3, borderColor: t.primary } }, pans.move.panHandlers)),
-        h(View, Object.assign({ style: { position: 'absolute', left: 0, width: HANDLE, top: 0, bottom: 0, backgroundColor: t.primary, borderTopLeftRadius: 8, borderBottomLeftRadius: 8, alignItems: 'center', justifyContent: 'center' } }, pans.left.panHandlers), h(View, { style: { width: 3, height: 22, borderRadius: 2, backgroundColor: '#FFF' } })),
-        h(View, Object.assign({ style: { position: 'absolute', right: 0, width: HANDLE, top: 0, bottom: 0, backgroundColor: t.primary, borderTopRightRadius: 8, borderBottomRightRadius: 8, alignItems: 'center', justifyContent: 'center' } }, pans.right.panHandlers), h(View, { style: { width: 3, height: 22, borderRadius: 2, backgroundColor: '#FFF' } }))) : null,
-      h(View, { style: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 } },
-        h(Text, { style: { color: t.textSecondary, fontSize: 12 } }, 'Start ' + props.start.toFixed(1) + ' s'),
-        h(Text, { style: { color: t.primary, fontSize: 12, fontWeight: '800' } }, props.len.toFixed(1) + ' s selected'),
-        h(Text, { style: { color: t.textSecondary, fontSize: 12 } }, 'End ' + (props.start + props.len).toFixed(1) + ' s')));
+      h(View, Object.assign({ style: { paddingHorizontal: PAD, paddingVertical: 8 } }, pan.current.panHandlers),
+        // No touches on the contents, so locationX is always measured from the responder view itself.
+        h(View, { pointerEvents: 'none', onLayout: function(e) { widthS[1](e.nativeEvent.layout.width); }, style: { height: H, borderRadius: 6, overflow: 'hidden', backgroundColor: '#2A2A40' } },
+          h(ThumbRow, { thumbs: props.thumbs, width: W0, height: H }),
+          h(View, { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: left, backgroundColor: dim } }),
+          h(View, { style: { position: 'absolute', left: left + wdt, top: 0, bottom: 0, right: 0, backgroundColor: dim } })),
+        W0 ? h(View, { pointerEvents: 'none', style: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } },
+          h(View, { style: { position: 'absolute', left: PAD + left, width: wdt, top: 8, height: H, borderTopWidth: 2, borderBottomWidth: 2, borderColor: t.primary } }),
+          handle('left', left),
+          handle('right', left + wdt)) : null),
+      h(View, { style: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingHorizontal: PAD } },
+        time('Start ' + sel.start.toFixed(1) + ' s', activeS[0] === 'left'),
+        h(Text, { style: { color: t.primary, fontSize: 12, fontWeight: '800' } }, sel.len.toFixed(1) + ' s selected'),
+        time('End ' + (sel.start + sel.len).toFixed(1) + ' s', activeS[0] === 'right')));
   };
 
   // Loops the encoded frames at the real frame rate (works the same on every device).
@@ -95,8 +132,8 @@ module.exports = function createAnimate(t, ui) {
       const iv = setInterval(function() { idxS[1](function(i) { return (i + 1) % props.frames.length; }); }, props.frameMs);
       return function() { clearInterval(iv); };
     }, [props.frames, props.frameMs]);
-    return h(View, { style: { width: 220, height: 220, borderRadius: 20, backgroundColor: '#2A2A40', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' } },
-      h(Image, { source: { uri: props.frames[idxS[0]] }, style: { width: 220, height: 220 }, resizeMode: 'contain' }));
+    return h(View, { style: { width: props.size || 220, height: props.size || 220, borderRadius: 20, backgroundColor: '#2A2A40', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' } },
+      h(Image, { source: { uri: props.frames[idxS[0] % props.frames.length] }, style: { width: props.size || 220, height: props.size || 220 }, resizeMode: 'contain' }));
   };
 
   const AnimateScreen = function(props) {
@@ -116,8 +153,12 @@ module.exports = function createAnimate(t, ui) {
     const fpsS = useState(10);
     const cutBgS = useState(false);   // remove the background from every video frame
     const thumbsS = useState([]);     // filmstrip thumbnails of the picked video
-    const previewS = useState({ uri: null, loading: false }); // cut-out preview of the first selected frame
     const scrollS = useState(true);
+    const loopS = useState({ frames: [], loading: false, failed: false, note: '' }); // looping preview of the selected range
+    const loopToken = useRef(0);
+    const retryS = useState(0);
+    const previewJob = useRef(null); // running background-removal preview, so it can be cancelled
+    const picking = useRef(false);   // one video picker at a time
     const busyS = useState('');
     const resultS = useState(null);  // { uri, bytes, frames[], frameMs, totalMs, quality }
     const emojiS = useState('😊');
@@ -143,47 +184,80 @@ module.exports = function createAnimate(t, ui) {
     };
     const pickVideo = async function() {
       if (!Wa || !Wa.canExtractVideoFrames) return ui.notify('Not available yet', 'Video import is only available in the Android app for now. Motion effects work everywhere.');
-      const r = await camera.pickVideo();
-      if (r.error) return ui.notify('Video picker', r.error.message);
-      if (r.cancelled) return;
-      busyS[1]('Loading video…');
+      if (picking.current) return;
+      picking.current = true;
+      busyS[1]('Opening gallery…'); // also disables the buttons until the video is ready
       try {
+        const r = await camera.pickVideo();
+        if (r.error) { ui.notify('Video picker', r.error.message); return; }
+        if (r.cancelled) return;
+        busyS[1]('Loading video…');
         let info = { thumbs: [], durationMs: r.durationMs || 0 };
         try { info = await Wa.getVideoThumbnails(r.uri, 10, 112); } catch (e) { /* strip shows without thumbnails; the controls still work */ }
         const dur = info.durationMs || r.durationMs || 0;
         if (!dur) throw new Error('Could not read the length of this video.');
         thumbsS[1](info.thumbs || []);
         videoS[1]({ uri: r.uri, durationMs: dur });
-        startS[1](0); lenS[1](Math.min(2, dur / 1000)); previewS[1]({ uri: null, loading: false });
+        const init = Trim.initialSelection(dur / 1000);
+        startS[1](init.start); lenS[1](init.len); loopS[1]({ frames: [], loading: false, failed: false, note: '' });
       } catch (e) { ui.notify('Could not open video', e.message); }
-      busyS[1]('');
+      finally { picking.current = false; busyS[1](''); }
     };
 
-    // Fine-tune buttons: move the start by dStart seconds and/or change the length by dLen, within 1-3 s and the video.
-    const nudge = function(dStart, dLen) {
-      const v = videoS[0]; if (!v) return;
-      const dur = v.durationMs / 1000;
-      const minLen = Math.min(1, dur), maxLen = Math.min(3, dur);
-      let l = Math.max(minLen, Math.min(maxLen, lenS[0] + dLen));
-      let st = Math.max(0, Math.min(dur - l, startS[0] + dStart));
-      l = Math.min(l, dur - st);
-      startS[1](Math.round(st * 10) / 10); lenS[1](Math.round(l * 10) / 10);
-      if (cutBgS[0]) previewCut();
+    // Looping preview of exactly the selected range, shown BEFORE anything is created. Rebuilt a moment after the
+    // selection changes (a new video, or a handle let go - never while dragging). With "Remove background" on, the
+    // plain frames show at once and are then replaced by the real cut-out. Stale results are ignored.
+    const cutText = function(stage, done, total) {
+      if (stage === 'download') return 'Getting the background remover ready (first time only)…';
+      return (stage === 'read' ? 'Reading video ' : 'Removing background ') + done + '/' + total + '…';
     };
-
-    // Shows what the background removal will do to the first selected frame.
-    const previewCut = async function() {
-      const v = videoS[0]; if (!v) return;
-      previewS[1]({ uri: null, loading: true });
-      try {
-        const frames = await Wa.extractVideoFrames(v.uri, startS[0] * 1000, 1000, 2);
-        previewS[1]({ uri: await Wa.removeBackground(frames[0]), loading: false });
-      } catch (e) { previewS[1]({ uri: null, loading: false }); ui.notify('Preview failed', e.message); }
-    };
-    const setBackground = function(remove) {
-      cutBgS[1](remove);
-      if (remove) previewCut(); else previewS[1]({ uri: null, loading: false });
-    };
+    useEffect(function() {
+      const v = videoS[0]; if (!v || !Wa || !Wa.canExtractVideoFrames) return;
+      const tok = ++loopToken.current;
+      const current = function() { return tok === loopToken.current; };
+      const timer = setTimeout(async function() {
+        loopS[1](function(p) { return { frames: p.frames, loading: true, failed: false, note: '' }; });
+        const startMs = startS[0] * 1000, lenMs = lenS[0] * 1000;
+        let plain = [];
+        try {
+          if (Wa.canPreviewVideoFrames) {
+            const got = []; // frames appear on screen as they are decoded
+            const read = Wa.getVideoPreviewFrames(v.uri, startMs, lenMs, PREVIEW_FPS, 200, function(index, total, uri) {
+              if (!current()) return;
+              got[index] = uri;
+              plain = got.filter(Boolean);
+              loopS[1]({ frames: plain, loading: true, failed: false, note: 'Loading preview ' + plain.length + '/' + total + '…' });
+            });
+            previewJob.current = read;
+            plain = await read.promise;
+          } else {
+            plain = await Wa.extractVideoFrames(v.uri, startMs, lenMs, PREVIEW_FPS);
+          }
+          if (!current()) return;
+          previewJob.current = null;
+          if (!cutBgS[0]) { loopS[1]({ frames: plain, loading: false, failed: false, note: '' }); return; }
+          loopS[1]({ frames: plain, loading: true, failed: false, note: 'Removing background…' });
+          const job = Wa.cutoutVideoFrames(v.uri, startMs, lenMs, PREVIEW_FPS, function(stage, done, total) {
+            if (current()) loopS[1](function(p) { return Object.assign({}, p, { note: cutText(stage, done, total) }); });
+          });
+          previewJob.current = job;
+          const cut = await job.promise;
+          if (!current()) return;
+          previewJob.current = null;
+          loopS[1]({ frames: cut, loading: false, failed: false, note: '' });
+        } catch (e) {
+          if (!current()) return;
+          previewJob.current = null;
+          // Cancelled here means "Create animation" took over: say so, as the frames shown still have their background.
+          const note = e && e.code === 'E_CANCELLED' ? 'Preview stopped' : (e && e.message) || 'Preview unavailable';
+          loopS[1]({ frames: plain, loading: false, failed: true, note: note });
+        }
+      }, 350);
+      return function() {
+        clearTimeout(timer); loopToken.current++;
+        if (previewJob.current) { previewJob.current.cancel(); previewJob.current = null; }
+      };
+    }, [videoS[0], startS[0], lenS[0], cutBgS[0], retryS[0]]);
 
     // Home's Video shortcut opens this screen already on the video tab and straight into the picker.
     const prm = (route && route.params) || {};
@@ -224,17 +298,15 @@ module.exports = function createAnimate(t, ui) {
       const v = videoS[0];
       if (!v) return ui.notify('No video', 'Pick a video first.');
       busyS[1]('Reading video…');
+      if (previewJob.current) { previewJob.current.cancel(); previewJob.current = null; }
       try {
-        let frames = await Wa.extractVideoFrames(v.uri, startS[0] * 1000, lenS[0] * 1000, fpsS[0]);
-        if (cutBgS[0]) {
-          // On-device cut-out of every frame. A frame where no subject is found keeps its original background.
-          const cut = [];
-          for (let i = 0; i < frames.length; i++) {
-            busyS[1]('Removing background ' + (i + 1) + '/' + frames.length);
-            try { cut.push(await Wa.removeBackground(frames[i])); } catch (e) { cut.push(frames[i]); }
-          }
-          frames = cut;
-        }
+        const startMs = startS[0] * 1000, lenMs = lenS[0] * 1000;
+        // With background removal every frame is cut out, or the whole thing fails with a reason - a frame is never
+        // silently left with its background.
+        const frames = cutBgS[0]
+          ? await Wa.cutoutVideoFrames(v.uri, startMs, lenMs, fpsS[0], function(stage, done, total) { busyS[1](cutText(stage, done, total)); }).promise
+          : await Wa.extractVideoFrames(v.uri, startMs, lenMs, fpsS[0]);
+        if (frames.length < 2) throw new Error('Could not read enough frames from this video.');
         await finish(frames, frames.length / lenS[0]);
       } catch (e) { ui.notify('Could not create animation', e.message); }
       busyS[1]('');
@@ -261,7 +333,7 @@ module.exports = function createAnimate(t, ui) {
         const pack = await Packs.get().addToAnimatedPack({ sourceUri: r.uri, emojis: emojis, trayUri: r.frameUris[0], name: nameS[0] });
         resultS[1](null);
         ui.notify('Saved', 'Added to "' + pack.name + '" (' + pack.stickers.length + '/30). Open the Packs tab to add it to WhatsApp.');
-        if (t.Ads) t.Ads.afterStickerSaved();
+        if (t.Ads) t.Ads.afterSaveOrShare();
       } catch (e) { ui.notify('Could not save', e.message); }
       busyS[1]('');
     };
@@ -269,6 +341,7 @@ module.exports = function createAnimate(t, ui) {
       try {
         if (!Sharing || !(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
         await Sharing.shareAsync(resultS[0].uri, { mimeType: 'image/webp', dialogTitle: 'Send animated sticker', UTI: 'org.webmproject.webp' });
+        if (t.Ads) t.Ads.afterSaveOrShare();
       } catch (e) { ui.notify('Could not share', e.message); }
     };
 
@@ -309,23 +382,22 @@ module.exports = function createAnimate(t, ui) {
               ui.btn(busy ? 'Working…' : 'Create animation', makeMotion, t.primary, { disabled: busy || !srcS[0] }, 'movie-creation')])
           : ui.card('From video', 'movie', [
               h(View, { key: 'vp', style: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 } }, tool(videoS[0] ? 'Change video' : 'Pick a video', pickVideo)),
-              !videoS[0] ? h(Text, { key: 'vh', style: { color: t.textSecondary } }, 'Pick a short clip, then drag the orange handles to choose the 1–3 seconds you want. It is fitted to 512×512 and looped.') : null,
-              videoS[0] ? label('Choose the part to use') : null,
-              videoS[0] ? h(View, { key: 'ts' }, h(TrimStrip, { thumbs: thumbsS[0], durationMs: videoS[0].durationMs, start: startS[0], len: lenS[0], onLock: function(l) { scrollS[1](!l); }, onChange: function(s, l) { startS[1](s); lenS[1](l); }, onRelease: function() { if (cutBgS[0]) previewCut(); } })) : null,
-              videoS[0] ? h(View, { key: 'ts2', style: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 } },
-                tool('Start −', function() { nudge(-0.1, 0); }, false, startS[0] <= 0),
-                tool('Start +', function() { nudge(0.1, 0); }, false, startS[0] + lenS[0] >= videoS[0].durationMs / 1000),
-                tool('Shorter', function() { nudge(0, -0.5); }, false, lenS[0] <= Math.min(1, videoS[0].durationMs / 1000)),
-                tool('Longer', function() { nudge(0, 0.5); }, false, lenS[0] >= Math.min(3, videoS[0].durationMs / 1000 - startS[0]))) : null,
-              videoS[0] ? h(Text, { key: 'th', style: { color: t.textSecondary, fontSize: 11 } }, 'Drag the orange handles on the strip, or use the buttons for fine tuning. 1–3 seconds.') : null,
+              !videoS[0] ? h(Text, { key: 'vh', style: { color: t.textSecondary } }, 'Pick a short clip, then drag the ends of the orange window to choose the 1–3 seconds you want. It is fitted to 512×512 and looped.') : null,
+              videoS[0] ? h(View, { key: 'pvw', style: { alignItems: 'center', marginTop: 12 } },
+                loopS[0].frames.length
+                  ? h(FramePlayer, { frames: loopS[0].frames, frameMs: 1000 / PREVIEW_FPS, size: 200 })
+                  : h(View, { style: { width: 200, height: 200, borderRadius: 20, backgroundColor: '#2A2A40', alignItems: 'center', justifyContent: 'center' } }, loopS[0].loading ? h(ActivityIndicator, { color: t.primary }) : h(Text, { style: { color: t.textSecondary, fontSize: 12 } }, loopS[0].failed ? 'Preview unavailable' : 'Preview loading…')),
+                h(Text, { style: { color: loopS[0].failed ? '#FBBF24' : t.textSecondary, fontSize: 11, marginTop: 6, textAlign: 'center' } },
+                  loopS[0].note || (loopS[0].loading && loopS[0].frames.length ? 'Updating preview…' : cutBgS[0] ? 'Background removed · loops' : 'Preview of the selected part · loops')),
+                loopS[0].failed ? tool('Try again', function() { retryS[1](retryS[0] + 1); }) : null) : null,
+              videoS[0] ? label('Choose the part') : null,
+              videoS[0] ? h(View, { key: 'ts' }, h(TrimStrip, { thumbs: thumbsS[0], durationMs: videoS[0].durationMs, start: startS[0], len: lenS[0], onLock: function(l) { scrollS[1](!l); }, onCommit: function(s, l) { startS[1](s); lenS[1](l); } })) : null,
+              videoS[0] ? h(Text, { key: 'th', style: { color: t.textSecondary, fontSize: 11, marginTop: 4 } }, 'Drag either end to trim, the middle to slide, or touch anywhere to jump there. 1–3 seconds.') : null,
               videoS[0] ? label('Background') : null,
               videoS[0] ? h(View, { key: 'bg', style: { flexDirection: 'row', flexWrap: 'wrap' } },
-                tool('Keep background', function() { setBackground(false); }, !cutBgS[0]),
-                tool('✂ Remove background', function() { setBackground(true); }, cutBgS[0])) : null,
-              videoS[0] && cutBgS[0] ? h(View, { key: 'pv', style: { flexDirection: 'row', alignItems: 'center', marginTop: 4 } },
-                h(TouchableOpacity, { onPress: previewCut, disabled: previewS[0].loading || busy, style: { width: 110, height: 110, borderRadius: 16, backgroundColor: '#2A2A40', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' } },
-                  previewS[0].loading ? h(ActivityIndicator, { color: t.primary }) : previewS[0].uri ? h(Image, { source: { uri: previewS[0].uri }, style: { width: 110, height: 110 }, resizeMode: 'contain' }) : h(Text, { style: { color: t.textSecondary, fontSize: 12, textAlign: 'center' } }, 'Tap to preview')),
-                h(Text, { style: { color: t.textSecondary, fontSize: 11, flex: 1, marginLeft: 12 } }, 'Preview of the first frame with the background removed. Every frame is cut out on your phone, which takes a few extra seconds. Works best when one person or object stays in view.')) : null,
+                tool('Keep background', function() { cutBgS[1](false); }, !cutBgS[0]),
+                tool('✂ Remove background', function() { cutBgS[1](true); }, cutBgS[0])) : null,
+              videoS[0] && cutBgS[0] ? h(Text, { key: 'pv', style: { color: t.textSecondary, fontSize: 11, marginTop: 4 } }, 'The preview above shows the result. Everything happens on your phone and takes a few seconds. Works best when one person or object stays in view.') : null,
               videoS[0] ? label('Smoothness') : null,
               videoS[0] ? h(View, { key: 'fp', style: { flexDirection: 'row' } }, [8, 10].map(function(f) { return h(View, { key: f }, tool(f + ' fps', function() { fpsS[1](f); }, fpsS[0] === f)); })) : null,
               ui.btn(busy ? 'Working…' : 'Create animation', makeVideo, t.primary, { disabled: busy || !videoS[0] }, 'movie-creation')]),

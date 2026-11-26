@@ -28,6 +28,8 @@ async function openSharedImage() {
 export default function App() {
   // Consent (EU/UK) -> SDK init -> preload. Never blocks rendering; the app works without ads.
   useEffect(() => { Ads.initAds().catch(() => {}); }, []);
+  // Fetch the background-removal model early so the first cut-out works straight away.
+  useEffect(() => { Wa.prepareBackgroundRemoval().catch(() => {}); }, []);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") openSharedImage(); });
     return () => sub.remove();

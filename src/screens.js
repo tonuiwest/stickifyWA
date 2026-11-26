@@ -212,6 +212,7 @@ module.exports = function createScreens(t) {
         // MediaStore / Photos add-only: no read access to the user's gallery is ever requested.
         await NativeWa.saveImageToGallery(await render(), 'Stickify-' + Date.now() + '.png');
         flash('Saved a transparent PNG to your gallery');
+        if (t.Ads) t.Ads.afterSaveOrShare();
       } catch (e) { notify('Could not save', e.message); }
       busyS[1]('');
     };
@@ -254,6 +255,7 @@ module.exports = function createScreens(t) {
       await packsState.refresh();
       busyS[1]('');
       flash(ok + ' sticker' + (ok === 1 ? '' : 's') + ' added to "' + pack.name + '"' + (failed ? ' (' + failed + ' failed)' : ''));
+      if (ok && t.Ads) t.Ads.afterSaveOrShare(); // once for the whole batch
     };
 
     // One sticker straight into WhatsApp. WhatsApp needs >= 3 stickers per pack, so this makes a pack of 3 copies.
@@ -272,7 +274,7 @@ module.exports = function createScreens(t) {
 
     const sendToChat = async function() {
       busyS[1]('Preparing sticker…');
-      try { await Packs.get().shareSticker(await render()); }
+      try { await Packs.get().shareSticker(await render()); if (t.Ads) t.Ads.afterSaveOrShare(); }
       catch (e) { notify('Could not share', e.message); }
       busyS[1]('');
     };
@@ -288,7 +290,7 @@ module.exports = function createScreens(t) {
         await Packs.get().addSticker(pack.identifier, { sourceUri: shot, emojis: emojis, name: nameS[0] || textS[0] || 'Sticker' });
         await packsState.refresh();
         flash('Saved to "' + pack.name + '" (' + (pack.stickers.length + 1) + '/30)');
-        if (t.Ads) t.Ads.afterStickerSaved(); // natural break; the policy decides whether an ad shows
+        if (t.Ads) t.Ads.afterSaveOrShare(); // natural break; the policy decides whether an ad shows
       } catch (e) { notify('Could not save sticker', e.message); }
       busyS[1]('');
     };
@@ -312,7 +314,7 @@ module.exports = function createScreens(t) {
         await Packs.get().addSticker(pack.identifier, { sourceUri: file.uri, animated: true, emojis: emojis, name: nameS[0], trayUri: trayUri });
         await packsState.refresh();
         flash('Animated sticker added to "' + pack.name + '"');
-        if (t.Ads) t.Ads.afterStickerSaved();
+        if (t.Ads) t.Ads.afterSaveOrShare();
       } catch (e) { notify('Could not import', e.message); }
       busyS[1]('');
     };
@@ -525,7 +527,7 @@ module.exports = function createScreens(t) {
       try { await Packs.get().setTrayFromSticker(pack.identifier, editS[0].image_file); editS[1](null); props.onChanged(); notify('Tray icon updated', 'This sticker is now the pack icon WhatsApp shows.'); } catch (e) { notify('Could not set tray icon', e.message); }
     };
     const exportPack = async function() {
-      try { await Packs.get().shareArchive([pack.identifier]); } catch (e) { notify('Could not export', e.message); }
+      try { await Packs.get().shareArchive([pack.identifier]); if (t.Ads) t.Ads.afterSaveOrShare(); } catch (e) { notify('Could not export', e.message); }
     };
     const saveRename = async function() {
       try { await Packs.get().renamePack(pack.identifier, { name: rnameS[0], publisher: rpubS[0] }); renameS[1](false); props.onChanged(); } catch (e) { notify('Could not rename', e.message); }

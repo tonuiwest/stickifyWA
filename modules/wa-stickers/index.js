@@ -7,6 +7,16 @@ try {
   native = null;
 }
 
+// A cancellable native job that reports events: -> { promise, cancel }.
+function runJob(eventName, onEvent, start) {
+  const job = Date.now() + '-' + Math.random().toString(36).slice(2);
+  const sub = onEvent ? native.addListener(eventName, function(e) { if (e.job === job) onEvent(e); }) : null;
+  return {
+    promise: start(job).finally(function() { if (sub) sub.remove(); }),
+    cancel: function() { native.cancelCutout(job); }
+  };
+}
+
 module.exports = {
   isAvailable: !!native,
 
@@ -23,6 +33,24 @@ module.exports = {
     return native.removeBackground(uri);
   },
 
+  // Android: fetch the segmentation model early so the first cut-out does not have to wait for it.
+  prepareBackgroundRemoval: async function() {
+    return native && native.prepareBackgroundRemoval ? native.prepareBackgroundRemoval() : false;
+  },
+
+  // Android: a video clip as background-free transparent 512x512 PNGs. Waits for the model, smooths the cut-out
+  // between frames and fills the sticker with the subject. `onProgress(stage, done, total)`, stage 'download'|'cutout'.
+  // Returns { promise, cancel }; a cancelled job rejects with code E_CANCELLED.
+  canCutoutVideo: !!(native && native.cutoutVideoFrames),
+  cutoutVideoFrames: function(uri, startMs, durationMs, fps, onProgress) {
+    if (!native || !native.cutoutVideoFrames) {
+      return { promise: Promise.reject(new Error('Video background removal needs the installed app (development build).')), cancel: function() {} };
+    }
+    return runJob('onCutoutProgress', onProgress && function(e) { onProgress(e.stage, e.done, e.total); }, function(job) {
+      return native.cutoutVideoFrames(uri, startMs, durationMs, fps, job);
+    });
+  },
+
   // Each separate subject in the photo as its own transparent PNG: [{ uri, width, height, x, y }].
   findSubjects: async function(uri) {
     if (!native || !native.findSubjects) throw new Error("Subject detection needs the development build (not Expo Go).");
@@ -35,10 +63,28 @@ module.exports = {
     return native.saveImageToGallery(uri, displayName || ("Stickify-" + Date.now() + ".png"));
   },
 
+  // Android: system video picker that hands back the original's content:// URI (no copy), or null if cancelled.
+  canPickVideo: !!(native && native.pickVideo),
+  pickVideo: async function() {
+    return native.pickVideo();
+  },
+
   // Android: small thumbnails across the whole video for a trim strip -> { durationMs, thumbs[] }.
   getVideoThumbnails: async function(uri, count, heightPx) {
     if (!native || !native.getVideoThumbnails) throw new Error("Video import is only available in the Android app for now.");
     return native.getVideoThumbnails(uri, count || 10, heightPx || 112);
+  },
+
+  // Android: small preview frames of part of a video. `onFrame(index, total, uri)` fires as each one is ready.
+  // Returns { promise (all frame URIs in order), cancel }.
+  canPreviewVideoFrames: !!(native && native.getVideoPreviewFrames),
+  getVideoPreviewFrames: function(uri, startMs, durationMs, fps, size, onFrame) {
+    if (!native || !native.getVideoPreviewFrames) {
+      return { promise: Promise.reject(new Error('Video preview needs the installed app (development build).')), cancel: function() {} };
+    }
+    return runJob('onPreviewFrame', onFrame && function(e) { onFrame(e.index, e.total, e.uri); }, function(job) {
+      return native.getVideoPreviewFrames(uri, startMs, durationMs, fps, size || 200, job);
+    });
   },
 
   // Android: evenly spaced frames of a video as transparent 512x512 PNGs (file:// URIs).

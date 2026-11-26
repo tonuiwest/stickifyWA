@@ -4,7 +4,7 @@
 // Design goals ("not disruptive"):
 //  - Inline ads only (adaptive banner + a compact, clearly-labelled native card) on browse screens,
 //    never in the Studio while you are editing.
-//  - Interstitial: after every 3rd *saved sticker*, >= 3 min since the last full-screen ad.
+//  - Interstitial: right after a *save or share*, from the 2nd one since the last ad, >= 2 min apart.
 //  - App-open: only when returning after >= 5 min away, once per 4 h, never in the first session.
 //  - No full-screen ad when adding a pack to WhatsApp or while the user is ad-free.
 //  - Rewarded: user-initiated only; 3 completed rewarded ads => 10 minutes with no ads at all.
@@ -138,7 +138,14 @@ function initAds() {
       const info = await GMA.AdsConsent.loadAndShowConsentFormIfRequired();
       if (info && info.canRequestAds === false) canRequest = false;
       if (info && info.privacyOptionsRequirementStatus === 'REQUIRED') setStore({ privacyRequired: true });
-    } catch (e) { /* consent unavailable (offline): SDK falls back to its own rules */ }
+    } catch (e) {
+      // The update failed (e.g. offline): go by what an earlier session recorded, as Google's consent SDK requires.
+      try {
+        const last = await GMA.AdsConsent.getConsentInfo();
+        if (last && last.canRequestAds === false) canRequest = false;
+        if (last && last.privacyOptionsRequirementStatus === 'REQUIRED') setStore({ privacyRequired: true });
+      } catch (e2) { canRequest = false; }
+    }
     if (!canRequest) return;
     try {
       await GMA.default().setRequestConfiguration({
@@ -173,15 +180,17 @@ function initAds() {
   return initPromise;
 }
 
-// Call after a sticker was successfully saved (a natural break). Safe to call anytime; it is a no-op
-// unless the policy allows an ad. Deliberately NOT called from the WhatsApp "add pack" flow.
-async function afterStickerSaved() {
+// Call after a successful save or share (a natural break). Safe to call anytime; it is a no-op unless the policy
+// allows an ad. Deliberately NOT called from the WhatsApp "add pack" flow.
+async function afterSaveOrShare() {
   try {
-    if (!(await policy.shouldShowInterstitialAfterSave())) return;
-    if (!store.ready || !interstitial || !interstitial.isLoaded()) return;
-    await new Promise(function(r) { setTimeout(r, 1200); }); // let the "saved" feedback register first
+    if (!(await policy.shouldShowInterstitialAfterAction())) return;
+    if (!store.ready || !interstitial) return;
+    if (!interstitial.isLoaded()) { interstitial.load(); return; }
+    await new Promise(function(r) { setTimeout(r, 900); }); // let the "saved" feedback register first
+    if (AppState.currentState !== 'active') return; // the user is still in the app they shared to
     const res = await interstitial.show();
-    if (res.shown) policy.recordFullscreenShown('interstitial');
+    if (res.shown) await policy.recordFullscreenShown('interstitial');
   } catch (e) {}
 }
 
@@ -291,6 +300,6 @@ function AdFreeCard(props) {
 }
 
 module.exports = {
-  initAds: initAds, afterStickerSaved: afterStickerSaved, watchAdForAdFree: watchAdForAdFree,
+  initAds: initAds, afterSaveOrShare: afterSaveOrShare, watchAdForAdFree: watchAdForAdFree,
   useAds: useAds, AdBanner: AdBanner, NativeAdCard: NativeAdCard, AdFreeCard: AdFreeCard, policy: policy
 };
