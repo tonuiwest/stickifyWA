@@ -2,7 +2,7 @@
 // where the native code isn't compiled in (then `isAvailable` is false).
 let native = null;
 try {
-  native = require('expo-modules-core').requireNativeModule('WaStickers');
+  native = require('expo').requireNativeModule('WaStickers');
 } catch (e) {
   native = null;
 }

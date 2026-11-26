@@ -2,21 +2,16 @@
   "expo": {
     "name": "Stickify",
     "slug": "stickify",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0D0D1A"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.yourcompany.stickify",
+      "bundleIdentifier": "com.twesst.stickify",
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
           "whatsapp"
@@ -29,7 +24,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#22D620"
       },
-      "package": "com.yourcompany.stickify",
+      "package": "com.twesst.stickify",
       "intentFilters": [
         {
           "action": "SEND",
@@ -75,6 +70,7 @@
         }
       ],
       "./plugins/withAnimatedWebp",
+      "./plugins/withOptionalHardware",
       [
         "expo-image-picker",
         {
@@ -82,7 +78,21 @@
           "cameraPermission": "Stickify uses the camera to take photos for stickers.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#0D0D1A"
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e739c46b-c8d8-4d43-b22c-f691729eec0e"
+      }
+    }
   }
 }
