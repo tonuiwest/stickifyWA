@@ -12,11 +12,15 @@ const LIVE = {
   rewarded: 'ca-app-pub-7561161015961675/1984500582',
   rewardedInterstitial: 'ca-app-pub-7561161015961675/6829808166'
 };
+// Live collapsible banners use the normal banner unit; the collapsible format is requested per ad.
+LIVE.bannerCollapsible = LIVE.banner;
 
 const TEST = {
   appId: LIVE.appId,
   appOpen: TestIds.APP_OPEN,
   banner: TestIds.ADAPTIVE_BANNER || TestIds.BANNER,
+  // Google's collapsible-banner test unit (Android); the plain test banner never shows the expanded format.
+  bannerCollapsible: 'ca-app-pub-3940256099942544/2014213617',
   interstitial: TestIds.INTERSTITIAL,
   native: TestIds.NATIVE,
   rewarded: TestIds.REWARDED,

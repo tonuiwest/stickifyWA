@@ -236,7 +236,7 @@ function AdBanner(props) {
   if (!GMA || !GMA.BannerAd || !s.ready || s.adFree || failed[0]) return null;
   return h(View, { style: pinned ? { alignItems: 'center', backgroundColor: '#0D0D1A' } : { alignItems: 'center', marginTop: 12 } },
     h(GMA.BannerAd, {
-      unitId: UNITS.banner,
+      unitId: expand ? UNITS.bannerCollapsible : UNITS.banner,
       size: GMA.BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
       requestOptions: expand ? { networkExtras: { collapsible: 'bottom' } } : undefined,
       onAdLoaded: function() { if (expand) collapsibleUsed = true; },
