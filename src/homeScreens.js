@@ -174,7 +174,7 @@ module.exports = function createHomeScreens(t) {
         row('face-retouching-natural', t.purple, 'Private by design', 'Background removal runs on your device.'),
         h(View, { style: { height: 1, backgroundColor: border } }),
         row('info-outline', t.textSecondary, 'Stickify 1.0.0', 'Not affiliated with WhatsApp.'))),
-      t.Ads ? h(t.Ads.AdBanner, { collapsible: true }) : null);
+      t.Ads ? h(t.Ads.AdBanner, { pinned: true }) : null);
   };
 
   return { HomeScreen: HomeScreen, LibraryScreen: LibraryScreen, SettingsScreen: SettingsScreen, iconBubble: iconBubble, border: border };

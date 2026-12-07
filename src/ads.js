@@ -224,16 +224,22 @@ async function openPrivacyOptions() {
 // Adaptive banner. Takes no space until it has loaded and while ad-free.
 // collapsible: pinned to the bottom of a screen; the first ad opens larger and collapses to a normal banner
 // (AdMob collapsible banner). Only use it where the banner is anchored to the screen's bottom edge.
+// pinned: anchored to the screen's bottom edge. collapsible: also allow the expanded (collapsible) format, but
+// only for the first banner of the session; after that every banner is a normal one, so it never feels pushy.
+let collapsibleUsed = false;
 function AdBanner(props) {
   const s = useAds();
   const failed = useState(false);
+  const pinned = !!(props && (props.pinned || props.collapsible));
+  // Decided once per banner instance, so a re-render never re-requests the ad.
+  const expand = useState(function() { return !!(props && props.collapsible) && !collapsibleUsed; })[0];
   if (!GMA || !GMA.BannerAd || !s.ready || s.adFree || failed[0]) return null;
-  const collapsible = !!(props && props.collapsible);
-  return h(View, { style: collapsible ? { alignItems: 'center', backgroundColor: '#0D0D1A' } : { alignItems: 'center', marginTop: 12 } },
+  return h(View, { style: pinned ? { alignItems: 'center', backgroundColor: '#0D0D1A' } : { alignItems: 'center', marginTop: 12 } },
     h(GMA.BannerAd, {
       unitId: UNITS.banner,
       size: GMA.BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
-      requestOptions: collapsible ? { networkExtras: { collapsible: 'bottom' } } : undefined,
+      requestOptions: expand ? { networkExtras: { collapsible: 'bottom' } } : undefined,
+      onAdLoaded: function() { if (expand) collapsibleUsed = true; },
       onAdFailedToLoad: function() { failed[1](true); }
     }));
 }
