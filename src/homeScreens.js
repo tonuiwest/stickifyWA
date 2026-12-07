@@ -1,7 +1,8 @@
 // Home, Library and Settings screens + the shared look (cards, pills, headers).
 const React = require('react');
 const { View, Text, ScrollView, TouchableOpacity, Image, Dimensions, Alert } = require('react-native');
-const { MaterialIcons } = require('@expo/vector-icons');
+// Import the one icon set directly: the package index would bundle every icon font (~4 MB).
+const MaterialIcons = require('@expo/vector-icons/MaterialIcons').default;
 const { useSafeAreaInsets } = require('react-native-safe-area-context');
 const { usePacks, useFilePicker } = require('./platform-hooks');
 const Packs = require('./stickerPackHelper');

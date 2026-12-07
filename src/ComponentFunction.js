@@ -1,7 +1,8 @@
 const React = require('react');
 const { useState, useEffect, useContext, useMemo, useCallback, useRef } = React;
 const { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Platform, StatusBar, ActivityIndicator, FlatList, Dimensions, Image, KeyboardAvoidingView } = require('react-native');
-const { MaterialIcons, MaterialCommunityIcons, Ionicons, FontAwesome } = require('@expo/vector-icons');
+// Import the one icon set directly: the package index would bundle every icon font (~4 MB).
+const MaterialIcons = require('@expo/vector-icons/MaterialIcons').default;
 const { createBottomTabNavigator } = require('@react-navigation/bottom-tabs');
 const { createStackNavigator } = require('@react-navigation/stack');
 const { useSafeAreaInsets } = require('react-native-safe-area-context');
@@ -13,7 +14,7 @@ const Ads = require('./ads');
 
 // Reference to app icon in assets
 let APP_ICON;
-try { APP_ICON = require('../assets/icon.png'); } catch (e) { APP_ICON = null; }
+try { APP_ICON = require('../assets/icon-small.png'); } catch (e) { APP_ICON = null; }
 
 const ComponentFunction = function() {
   // theme and constants (kept as in original)

@@ -4,7 +4,8 @@
 const React = require('react');
 const { useState, useEffect, useRef } = React;
 const { View, Text, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Image, PanResponder, Pressable } = require('react-native');
-const { MaterialIcons } = require('@expo/vector-icons');
+// Import the one icon set directly: the package index would bundle every icon font (~4 MB).
+const MaterialIcons = require('@expo/vector-icons/MaterialIcons').default;
 const { useSafeAreaInsets } = require('react-native-safe-area-context');
 const { useCamera } = require('./platform-hooks');
 const Packs = require('./stickerPackHelper');
