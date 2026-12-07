@@ -19,6 +19,10 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import android.content.Context
 import expo.modules.kotlin.Promise
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -341,6 +345,38 @@ class WaStickersModule : Module() {
 
     OnNewIntent { intent -> pendingIntent = intent }
 
+    // Google Play in-app update. If Play has a newer version (or an update that was started is still pending),
+    // show Play's full-screen update flow. Resolves "started", "none" or "unavailable"; never throws, so an
+    // install from outside Play, no Play services, or no network simply means "no update".
+    AsyncFunction("checkForAppUpdate") { promise: Promise ->
+      try {
+        val activity = appContext.currentActivity
+        if (activity == null) { promise.resolve("unavailable"); return@AsyncFunction }
+        val manager = AppUpdateManagerFactory.create(activity.applicationContext)
+        manager.appUpdateInfo
+          .addOnSuccessListener { info ->
+            try {
+              val availability = info.updateAvailability()
+              val canStart = (availability == UpdateAvailability.UPDATE_AVAILABLE ||
+                availability == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) &&
+                info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+              val current = appContext.currentActivity
+              if (canStart && current != null && !current.isFinishing) {
+                manager.startUpdateFlowForResult(info, current, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE), UPDATE_REQUEST_CODE)
+                promise.resolve("started")
+              } else {
+                promise.resolve("none")
+              }
+            } catch (t: Throwable) {
+              promise.resolve("unavailable")
+            }
+          }
+          .addOnFailureListener { promise.resolve("unavailable") }
+      } catch (t: Throwable) {
+        promise.resolve("unavailable")
+      }
+    }
+
     // rootDir is unused on Android: the ContentProvider reads <filesDir>/sticker_packs itself.
     AsyncFunction("addStickerPack") { identifier: String, name: String, _rootDir: String ->
       val activity = appContext.currentActivity ?: throw CodedException("No foreground activity")
@@ -361,5 +397,6 @@ class WaStickersModule : Module() {
   companion object {
     const val ADD_PACK_REQUEST = 200
     const val PICK_VIDEO_REQUEST = 201
+    const val UPDATE_REQUEST_CODE = 202
   }
 }

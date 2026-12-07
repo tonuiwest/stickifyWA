@@ -51,6 +51,19 @@ function AppContent() {
   useEffect(() => { Ads.initAds().catch(() => {}); }, []);
   // Fetch the background-removal model early so the first cut-out works straight away.
   useEffect(() => { Wa.prepareBackgroundRemoval().catch(() => {}); }, []);
+  // Play in-app update: on launch, and when coming back to the app (resumes an update left half-way).
+  // Skipped in development builds, which are not installed from Play.
+  useEffect(() => { if (!__DEV__) Wa.checkForAppUpdate(); }, []);
+  useEffect(() => {
+    let lastCheck = Date.now();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active" || __DEV__) return;
+      if (Date.now() - lastCheck < 30 * 60 * 1000) return; // at most every 30 min
+      lastCheck = Date.now();
+      Wa.checkForAppUpdate();
+    });
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") openSharedImage(); });
     return () => sub.remove();

@@ -99,6 +99,13 @@ module.exports = {
     return native && native.getSharedImage ? native.getSharedImage() : null;
   },
 
+  // Android (Play installs only): show Play's update screen when a newer version is out.
+  // Resolves "started" | "none" | "unavailable"; never rejects.
+  checkForAppUpdate: async function() {
+    try { return native && native.checkForAppUpdate ? await native.checkForAppUpdate() : 'unavailable'; }
+    catch (e) { return 'unavailable'; }
+  },
+
   // Hand a pack stored under `<rootDir>/<identifier>/` (index at `<rootDir>/contents.json`) to WhatsApp.
   // Android: launches WhatsApp's "add sticker pack" screen; WhatsApp then reads the pack from our ContentProvider.
   // iOS: puts the pack on the pasteboard and opens whatsapp://stickerPack.
