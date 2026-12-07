@@ -49,6 +49,18 @@ class WaStickersModule : Module() {
     false
   }
 
+  // Every worker thread goes through here: an uncaught Throwable on a raw Thread kills the whole app, so anything
+  // that escapes (including Errors such as NoClassDefFoundError or OutOfMemoryError) is reported to JS instead.
+  private fun runInBackground(promise: Promise, block: () -> Unit) {
+    Thread {
+      try {
+        block()
+      } catch (t: Throwable) {
+        try { promise.reject("E_NATIVE", t.message ?: t.javaClass.simpleName, t) } catch (ignored: Throwable) { }
+      }
+    }.start()
+  }
+
   override fun definition() = ModuleDefinition {
     Name("WaStickers")
 
@@ -61,7 +73,7 @@ class WaStickersModule : Module() {
     // Downloads the segmentation model ahead of time (a no-op once installed). Resolves false if it is not ready yet.
     AsyncFunction("prepareBackgroundRemoval") { promise: Promise ->
       val ctx = context
-      Thread {
+      runInBackground(promise) {
         val segmenter = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
         try {
           SegmentationModel.ensureReady(ctx, segmenter)
@@ -71,13 +83,13 @@ class WaStickersModule : Module() {
         } finally {
           segmenter.close()
         }
-      }.start()
+      }
     }
 
     // Cuts the main subject out of a photo. Returns a file:// URI of a transparent PNG.
     AsyncFunction("removeBackground") { uri: String, promise: Promise ->
       val ctx = context
-      Thread {
+      runInBackground(promise) {
         val segmenter = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundBitmap().build())
         try {
           SegmentationModel.ensureReady(ctx, segmenter)
@@ -98,14 +110,14 @@ class WaStickersModule : Module() {
         } finally {
           segmenter.close()
         }
-      }.start()
+      }
     }
 
     // Finds each separate subject in a busy photo. Returns up to 6 cut-outs (largest first), each a cropped
     // transparent PNG: [{ uri, width, height, x, y }]. The caller lets the user tap the one they want.
     AsyncFunction("findSubjects") { uri: String, promise: Promise ->
       val ctx = context
-      Thread {
+      runInBackground(promise) {
         val options = SubjectSegmenterOptions.Builder()
           .enableMultipleSubjects(SubjectSegmenterOptions.SubjectResultOptions.Builder().enableSubjectBitmap().build())
           .build()
@@ -132,7 +144,7 @@ class WaStickersModule : Module() {
         } finally {
           segmenter.close()
         }
-      }.start()
+      }
     }
 
     // Video clip -> background-free 512x512 PNG frames (file:// URIs, in order). One job runs at a time; progress is
@@ -257,7 +269,7 @@ class WaStickersModule : Module() {
     // promise resolves with all of them in time order. cancelCutout(job) stops it (see VideoPreview.kt).
     AsyncFunction("getVideoPreviewFrames") { uri: String, startMs: Double, durationMs: Double, fps: Int, size: Int, job: String, promise: Promise ->
       val ctx = context
-      Thread {
+      runInBackground(promise) {
         try {
           val frames = VideoPreview.run(ctx, uri, startMs, durationMs, fps, size, { cancelledJobs.contains(job) }) { index, total, frame ->
             sendEvent("onPreviewFrame", mapOf("job" to job, "index" to index, "total" to total, "uri" to frame))
@@ -270,7 +282,7 @@ class WaStickersModule : Module() {
         } finally {
           cancelledJobs.remove(job)
         }
-      }.start()
+      }
     }
 
     // Grabs evenly spaced frames from a video, each fitted (contain) onto a transparent 512x512 PNG.
