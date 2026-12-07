@@ -53,14 +53,19 @@ function AppContent() {
   useEffect(() => { Wa.prepareBackgroundRemoval().catch(() => {}); }, []);
   // Play in-app update: on launch, and when coming back to the app (resumes an update left half-way).
   // Skipped in development builds, which are not installed from Play.
-  useEffect(() => { if (!__DEV__) Wa.checkForAppUpdate(); }, []);
+  // Wait until the first screen is up so the update check can never interfere with app start.
+  useEffect(() => {
+    if (__DEV__) return;
+    const t = setTimeout(() => { Wa.checkForAppUpdate().catch(() => {}); }, 4000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     let lastCheck = Date.now();
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active" || __DEV__) return;
       if (Date.now() - lastCheck < 30 * 60 * 1000) return; // at most every 30 min
       lastCheck = Date.now();
-      Wa.checkForAppUpdate();
+      Wa.checkForAppUpdate().catch(() => {});
     });
     return () => sub.remove();
   }, []);
