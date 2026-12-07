@@ -613,6 +613,7 @@ module.exports = function createScreens(t) {
         packsState.packs.map(function(p) { return h(PackCard, { key: p.identifier, pack: p, onChanged: packsState.refresh }); }),
         // One compact, labelled native ad after the list (never between a pack and its actions).
         t.Ads ? h(t.Ads.NativeAdCard, { theme: t }) : null),
+      t.Ads ? h(t.Ads.AdBanner, { collapsible: true }) : null,
       h(NewPackModal, { visible: showNewS[0], onClose: function() { showNewS[1](false); }, onCreated: function() { showNewS[1](false); packsState.refresh(); } }));
   };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from "react";
-import { AppState } from "react-native";
+import { AppState, View, Text, TouchableOpacity } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer, DarkTheme, createNavigationContainerRef } from "@react-navigation/native";
@@ -25,7 +25,28 @@ async function openSharedImage() {
   } catch (e) { /* no shared image */ }
 }
 
+// Last line of defence: in a release build an uncaught render error closes the app ("keeps stopping").
+// Catch it, show a recovery screen, and let the user try again instead.
+class CrashGuard extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { try { console.error("Stickify UI error", error); } catch (e) {} }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const self = this;
+    return React.createElement(View, { style: { flex: 1, backgroundColor: "#0D0D1A", alignItems: "center", justifyContent: "center", padding: 32 } },
+      React.createElement(Text, { style: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", textAlign: "center" } }, "Something went wrong"),
+      React.createElement(Text, { style: { color: "#9CA3AF", marginTop: 8, textAlign: "center" } }, "Your stickers and packs are safe."),
+      React.createElement(TouchableOpacity, { onPress: function() { self.setState({ failed: false }); }, style: { marginTop: 20, backgroundColor: "#FF6B35", borderRadius: 14, paddingVertical: 13, paddingHorizontal: 26 } },
+        React.createElement(Text, { style: { color: "#FFFFFF", fontWeight: "800" } }, "Try again")));
+  }
+}
+
 export default function App() {
+  return React.createElement(CrashGuard, null, React.createElement(AppContent));
+}
+
+function AppContent() {
   // Consent (EU/UK) -> SDK init -> preload. Never blocks rendering; the app works without ads.
   useEffect(() => { Ads.initAds().catch(() => {}); }, []);
   // Fetch the background-removal model early so the first cut-out works straight away.

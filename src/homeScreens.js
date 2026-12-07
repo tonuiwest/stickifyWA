@@ -102,7 +102,7 @@ module.exports = function createHomeScreens(t) {
     const gap = 10;
     const cell = Math.floor((Dimensions.get('window').width - 40 - gap * 2) / 3);
 
-    return h(ScrollView, { style: { backgroundColor: t.background }, contentContainerStyle: { paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 28 } },
+    return h(View, { style: { flex: 1, backgroundColor: t.background } }, h(ScrollView, { style: { flex: 1 }, contentContainerStyle: { paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 28 } },
       h(Text, { style: { color: t.textPrimary, fontSize: 24, fontWeight: '900' } }, 'Library'),
       h(Text, { style: { color: t.textSecondary, marginTop: 2 } }, all.length + (all.length === 1 ? ' sticker' : ' stickers') + ' across ' + state.packs.length + (state.packs.length === 1 ? ' pack' : ' packs')),
       all.length === 0
@@ -116,7 +116,8 @@ module.exports = function createHomeScreens(t) {
               return h(TouchableOpacity, { key: it.pack.identifier + it.sticker.image_file, activeOpacity: 0.85, onPress: function() { goTab(nav, 'Packs'); }, style: { width: cell, height: cell, marginRight: gap, marginBottom: gap, borderRadius: 16, backgroundColor: t.card, borderWidth: 1, borderColor: border, alignItems: 'center', justifyContent: 'center' } },
                 h(Image, { source: { uri: thumbUri(it.pack, it.sticker) }, style: { width: cell - 16, height: cell - 16 }, resizeMode: 'contain' }),
                 h(Text, { style: { position: 'absolute', right: 6, bottom: 2, fontSize: 13 } }, it.sticker.emojis[0]));
-            })));
+            }))),
+      t.Ads ? h(t.Ads.AdBanner, { collapsible: true }) : null);
   };
 
   // ---- Settings --------------------------------------------------------------------------
@@ -146,7 +147,7 @@ module.exports = function createHomeScreens(t) {
         iconBubble(icon, color, 38),
         h(View, { style: { flex: 1, marginLeft: 12 } }, h(Text, { style: { color: t.textPrimary, fontWeight: '700' } }, title), h(Text, { style: { color: t.textSecondary, fontSize: 12, marginTop: 2 } }, sub)));
     };
-    return h(ScrollView, { style: { backgroundColor: t.background }, contentContainerStyle: { paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 28 } },
+    return h(View, { style: { flex: 1, backgroundColor: t.background } }, h(ScrollView, { style: { flex: 1 }, contentContainerStyle: { paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 28 } },
       h(Text, { style: { color: t.textPrimary, fontSize: 24, fontWeight: '900', marginBottom: 16 } }, 'Settings'),
       t.Ads ? h(t.Ads.AdFreeCard, { theme: t }) : null,
       sectionTitle('Tips'),
@@ -172,7 +173,8 @@ module.exports = function createHomeScreens(t) {
         h(View, { style: { height: 1, backgroundColor: border } }),
         row('face-retouching-natural', t.purple, 'Private by design', 'Background removal runs on your device.'),
         h(View, { style: { height: 1, backgroundColor: border } }),
-        row('info-outline', t.textSecondary, 'Stickify 1.0.0', 'Not affiliated with WhatsApp.')));
+        row('info-outline', t.textSecondary, 'Stickify 1.0.0', 'Not affiliated with WhatsApp.'))),
+      t.Ads ? h(t.Ads.AdBanner, { collapsible: true }) : null);
   };
 
   return { HomeScreen: HomeScreen, LibraryScreen: LibraryScreen, SettingsScreen: SettingsScreen, iconBubble: iconBubble, border: border };

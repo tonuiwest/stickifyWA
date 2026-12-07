@@ -196,10 +196,15 @@ async function afterSaveOrShare() {
 
 // User tapped "watch an ad". -> { ok, unlocked, progress, message }
 async function watchAdForAdFree() {
+  try { return await watchAdForAdFreeUnsafe(); }
+  catch (e) { return { ok: false, message: 'No ad is available right now. Please try again in a moment.' }; }
+}
+
+async function watchAdForAdFreeUnsafe() {
   const required = policy.P.REWARD_ADS_REQUIRED;
   if (!store.ready || !rewardedAd) return { ok: false, message: 'Ads are not available right now. Check your connection and try again.' };
   let res = await rewardedAd.show({ waitMs: 12000 });
-  if (!res.shown) res = await rewardedInterstitial.show({ waitMs: 8000 }); // fallback inventory
+  if (!res.shown && rewardedInterstitial) res = await rewardedInterstitial.show({ waitMs: 8000 }); // fallback inventory
   if (!res.shown) return { ok: false, message: 'No ad is available right now. Please try again in a moment.' };
   if (!res.earned) return { ok: false, message: 'Watch the whole ad to get credit.' };
   policy.recordFullscreenShown('rewarded'); // also resets the cooldown so no interstitial follows right away
@@ -217,14 +222,18 @@ async function openPrivacyOptions() {
 
 // ---- components ---------------------------------------------------------------------------
 // Adaptive banner. Takes no space until it has loaded and while ad-free.
-function AdBanner() {
+// collapsible: pinned to the bottom of a screen; the first ad opens larger and collapses to a normal banner
+// (AdMob collapsible banner). Only use it where the banner is anchored to the screen's bottom edge.
+function AdBanner(props) {
   const s = useAds();
   const failed = useState(false);
-  if (!GMA || !s.ready || s.adFree || failed[0]) return null;
-  return h(View, { style: { alignItems: 'center', marginTop: 12 } },
+  if (!GMA || !GMA.BannerAd || !s.ready || s.adFree || failed[0]) return null;
+  const collapsible = !!(props && props.collapsible);
+  return h(View, { style: collapsible ? { alignItems: 'center', backgroundColor: '#0D0D1A' } : { alignItems: 'center', marginTop: 12 } },
     h(GMA.BannerAd, {
       unitId: UNITS.banner,
       size: GMA.BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
+      requestOptions: collapsible ? { networkExtras: { collapsible: 'bottom' } } : undefined,
       onAdFailedToLoad: function() { failed[1](true); }
     }));
 }
