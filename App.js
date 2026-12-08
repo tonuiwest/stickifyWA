@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer, DarkTheme, createNavigationContainerRef } from "@react-navigation/native";
 const ComponentFunction = require("./src/ComponentFunction");
 const Ads = require("./src/ads");
+const Rate = require("./src/rate");
 const Wa = require("./modules/wa-stickers");
 
 // Dark navigation theme so screen transitions never flash white.
@@ -49,6 +50,8 @@ export default function App() {
 function AppContent() {
   // Consent (EU/UK) -> SDK init -> preload. Never blocks rendering; the app works without ads.
   useEffect(() => { Ads.initAds().catch(() => {}); }, []);
+  // Count this visit for the rating reminder.
+  useEffect(() => { Rate.recordLaunch(); }, []);
   // Fetch the background-removal model early so the first cut-out works straight away.
   useEffect(() => { Wa.prepareBackgroundRemoval().catch(() => {}); }, []);
   // Play in-app update: on launch, and when coming back to the app (resumes an update left half-way).

@@ -3,7 +3,7 @@
 
 const React = require('react');
 const { useState, useEffect, useRef } = React;
-const { View, Text, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Image, PanResponder, Pressable } = require('react-native');
+const { View, Text, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Image, PanResponder } = require('react-native');
 // Import the one icon set directly: the package index would bundle every icon font (~4 MB).
 const MaterialIcons = require('@expo/vector-icons/MaterialIcons').default;
 const { useSafeAreaInsets } = require('react-native-safe-area-context');
@@ -352,7 +352,6 @@ module.exports = function createAnimate(t, ui) {
     };
     const label = function(txt) { return h(Text, { style: { color: t.textSecondary, marginTop: 14, marginBottom: 6, fontWeight: '700' } }, txt); };
     const r = resultS[0];
-    const maxStart = videoS[0] ? Math.max(0, Math.floor(videoS[0].durationMs / 500) / 2 - lenS[0]) : 0;
 
     const canvas = h(View, { style: { width: CANVAS, height: CANVAS, borderRadius: 24, backgroundColor: '#2A2A40', alignItems: 'center', justifyContent: 'center' } },
       h(View, { collapsable: false, ref: canvasRef, style: { width: CANVAS, height: CANVAS, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' } },

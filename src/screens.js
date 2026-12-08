@@ -2,7 +2,7 @@
 // Built with createElement like the rest of the app; theme values are injected by ComponentFunction.
 
 const React = require('react');
-const { useState, useEffect, useRef, useCallback } = React;
+const { useState, useEffect, useRef } = React;
 const RN = require('react-native');
 const { View, Text, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Platform, ActivityIndicator, Image } = RN;
 // Import the one icon set directly: the package index would bundle every icon font (~4 MB).

@@ -6,6 +6,11 @@ const MaterialIcons = require('@expo/vector-icons/MaterialIcons').default;
 const { useSafeAreaInsets } = require('react-native-safe-area-context');
 const { usePacks, useFilePicker } = require('./platform-hooks');
 const Packs = require('./stickerPackHelper');
+const Rate = require('./rate');
+
+// Shown in Settings; read from the app config so it never drifts from the real release.
+let APP_VERSION = '';
+try { APP_VERSION = require('../app.json').expo.version || ''; } catch (e) { APP_VERSION = ''; }
 
 const h = React.createElement;
 
@@ -70,6 +75,9 @@ module.exports = function createHomeScreens(t) {
         tile('videocam', '#38BDF8', 'Video', function() { (nav.getParent ? nav.getParent() : nav).navigate('Animate', { tab: 'video', action: 'pickVideo', ts: Date.now() }); }),
         h(View, { style: { width: 10 } }),
         tile('movie-creation', t.green, 'Motion', function() { (nav.getParent ? nav.getParent() : nav).navigate('Animate', { tab: 'motion', ts: Date.now() }); })),
+
+      // Rating reminder: from the 2nd visit, or as soon as they have made something. Hidden once rated.
+      h(Rate.RateCard, { theme: t, madeSomething: packs.length > 0 }),
 
       // Packs (only when there is something to show)
       packs.length === 0 ? null : h(View, null,
@@ -163,6 +171,8 @@ module.exports = function createHomeScreens(t) {
               h(Text, { style: { color: t.textPrimary, fontWeight: '700' } }, r[2]),
               h(Text, { style: { color: t.textSecondary, fontSize: 12, marginTop: 2 } }, r[3])));
         })),
+      Rate.supported ? h(View, { style: { backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: border, paddingHorizontal: 14, marginTop: 14 } },
+        action('star', '#FBBF24', 'Rate Stickify', 'Enjoying it? A rating on Google Play helps a lot.', function() { Rate.rate(); })) : null,
       sectionTitle('Backup'),
       h(View, { style: { backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: border, paddingHorizontal: 14 } },
         action('backup', t.primary, 'Back up all packs', 'Saves one .wastickers file. Send it to Drive or yourself.', backupAll),
@@ -174,7 +184,7 @@ module.exports = function createHomeScreens(t) {
         h(View, { style: { height: 1, backgroundColor: border } }),
         row('face-retouching-natural', t.purple, 'Private by design', 'Background removal runs on your device.'),
         h(View, { style: { height: 1, backgroundColor: border } }),
-        row('info-outline', t.textSecondary, 'Stickify 1.0.0', 'Not affiliated with WhatsApp.'))),
+        row('info-outline', t.textSecondary, 'Stickify' + (APP_VERSION ? ' ' + APP_VERSION : ''), 'Not affiliated with WhatsApp.'))),
       t.Ads ? h(t.Ads.AdBanner, { pinned: true }) : null);
   };
 

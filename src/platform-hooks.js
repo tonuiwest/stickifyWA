@@ -1,15 +1,6 @@
 const React = require('react');
 const { useState, useEffect, useCallback } = React;
 
-exports.useQuery = function(key) {
-  // Sticker packs are read through stickerPackHelper (see usePacks below); other keys have no backing store.
-  return { data: [], loading: false, refetch: function() {} };
-};
-
-exports.useMutation = function() {
-  return { mutate: function(payload) { return Promise.resolve(payload); } };
-};
-
 // Live list of sticker packs; refreshes whenever `navigation` screen gains focus.
 exports.usePacks = function(navigation) {
   const helper = require('./stickerPackHelper').get();
@@ -112,13 +103,6 @@ exports.useCamera = function() {
   };
 
   return { takePhoto: takePhoto, pickImage: pickImage, pickImages: pickImages, pickVideo: pickVideo, photo: photoState[0], error: errorState[0] };
-};
-
-exports.useShare = function() {
-  return {
-    share: function(opts) { return Promise.resolve({}); },
-    shareImage: function(uri, message) { return Promise.resolve({}); }
-  };
 };
 
 // Document picker, used to import ready-made animated WebP stickers.

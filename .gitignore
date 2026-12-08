@@ -52,3 +52,9 @@ yarn-error.*
 /modules/**/android/build/
 /modules/**/android/.cxx/
 /modules/**/android/.gradle/
+
+# Local build output
+/builds/
+/build-release.log
+*.apk
+*.aab
