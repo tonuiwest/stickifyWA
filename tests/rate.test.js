@@ -81,3 +81,11 @@ test('corrupt or unreadable storage falls back to a clean state', async () => {
   await p.recordSessionStart();
   assert.strictEqual(p.shouldPrompt(false), true);
 });
+
+test('in-app review: a flow that stayed up counts as shown, everything else falls back to the store page', () => {
+  assert.strictEqual(Policy.reviewOutcome('done', 4000), 'shown');
+  assert.strictEqual(Policy.reviewOutcome('done', Policy.MIN_SHOWN_MS), 'shown');
+  assert.strictEqual(Policy.reviewOutcome('done', 50), 'fallback');          // over Google's quota: returns at once
+  assert.strictEqual(Policy.reviewOutcome('unavailable', 5000), 'fallback'); // not a Play install / no Play services
+  assert.strictEqual(Policy.reviewOutcome(undefined, 5000), 'fallback');
+});

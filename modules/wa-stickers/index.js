@@ -106,6 +106,13 @@ module.exports = {
     catch (e) { return 'unavailable'; }
   },
 
+  // Android (Play installs only): Google's in-app star rating sheet. Resolves "done" when the flow finished or
+  // "unavailable"; never rejects. Google never reports whether the sheet appeared or a rating was left.
+  requestInAppReview: async function() {
+    try { return native && native.requestInAppReview ? await native.requestInAppReview() : 'unavailable'; }
+    catch (e) { return 'unavailable'; }
+  },
+
   // Hand a pack stored under `<rootDir>/<identifier>/` (index at `<rootDir>/contents.json`) to WhatsApp.
   // Android: launches WhatsApp's "add sticker pack" screen; WhatsApp then reads the pack from our ContentProvider.
   // iOS: puts the pack on the pasteboard and opens whatsapp://stickerPack.

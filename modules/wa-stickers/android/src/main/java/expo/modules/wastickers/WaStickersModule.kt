@@ -23,6 +23,7 @@ import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
+import com.google.android.play.core.review.ReviewManagerFactory
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -372,6 +373,32 @@ class WaStickersModule : Module() {
             }
           }
           .addOnFailureListener { promise.resolve("unavailable") }
+      } catch (t: Throwable) {
+        promise.resolve("unavailable")
+      }
+    }
+
+    // Google Play in-app review: Google's own star sheet over the app, so the rating lands on the Play listing.
+    // Resolves "done" once the flow has finished (Google never says whether a rating was left, or whether the sheet
+    // was shown at all: over quota it returns at once) or "unavailable" (not a Play install, no Play services,
+    // no activity). Never throws, so the caller can fall back to opening the store page.
+    AsyncFunction("requestInAppReview") { promise: Promise ->
+      try {
+        val activity = appContext.currentActivity
+        if (activity == null) { promise.resolve("unavailable"); return@AsyncFunction }
+        val manager = ReviewManagerFactory.create(activity.applicationContext)
+        manager.requestReviewFlow().addOnCompleteListener { request ->
+          try {
+            val current = appContext.currentActivity
+            if (!request.isSuccessful || current == null || current.isFinishing) {
+              promise.resolve("unavailable")
+            } else {
+              manager.launchReviewFlow(current, request.result).addOnCompleteListener { promise.resolve("done") }
+            }
+          } catch (t: Throwable) {
+            promise.resolve("unavailable")
+          }
+        }
       } catch (t: Throwable) {
         promise.resolve("unavailable")
       }

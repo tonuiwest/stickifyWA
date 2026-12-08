@@ -22,4 +22,6 @@ dependencies {
   implementation 'com.google.android.gms:play-services-base:18.5.0'
   // Play in-app updates: prompts people who have auto-update off to install the newest Play version.
   implementation 'com.google.android.play:app-update:2.1.0'
+  // Play in-app review: Google's native star sheet, so a rating can be left without leaving the app.
+  implementation 'com.google.android.play:review:2.0.2'
 }

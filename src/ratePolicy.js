@@ -78,4 +78,13 @@ function create(storage, now, overrides) {
   };
 }
 
-module.exports = { POLICY: POLICY, create: create };
+// Google's in-app review flow never says whether its star sheet was shown (over its quota it returns at once, and it
+// does nothing at all outside a Play install). So: a flow that reported "done" and stayed up for at least MIN_SHOWN_MS
+// counts as shown; anything else means the person saw nothing and we send them to the store page instead.
+const MIN_SHOWN_MS = 1000;
+function reviewOutcome(result, elapsedMs, minShownMs) {
+  const min = typeof minShownMs === 'number' ? minShownMs : MIN_SHOWN_MS;
+  return result === 'done' && elapsedMs >= min ? 'shown' : 'fallback';
+}
+
+module.exports = { POLICY: POLICY, create: create, reviewOutcome: reviewOutcome, MIN_SHOWN_MS: MIN_SHOWN_MS };

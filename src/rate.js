@@ -5,6 +5,7 @@ const React = require('react');
 const { useState, useEffect } = React;
 const { View, Text, TouchableOpacity, Linking, Platform } = require('react-native');
 const Policy = require('./ratePolicy');
+const Wa = require('../modules/wa-stickers');
 
 const h = React.createElement;
 const PACKAGE = 'com.twesst.stickify';
@@ -26,6 +27,11 @@ const policy = Policy.create(storage);
 // Only Android has a store listing to open.
 const supported = Platform.OS === 'android';
 
+// Test builds (EXPO_PUBLIC_TEST_ADS=1, the same switch as the test ad units) always show the card, so the rating flow
+// can be tried without clearing app data. Expo only inlines the variable when it is written exactly like this, and
+// production builds do not set it, so this is false there.
+const ALWAYS_SHOW = process.env.EXPO_PUBLIC_TEST_ADS === '1';
+
 // Call once per app launch.
 function recordLaunch() { return policy.recordSessionStart().catch(function() {}); }
 
@@ -38,11 +44,24 @@ async function openStore() {
   return false;
 }
 
-async function rate() {
+// Opens the store page (used by the Settings row, and as the fallback below).
+async function rateOnStore() {
   const opened = await openStore();
   // Count it as rated only if the store really opened, so a failed tap does not silence the reminder.
   if (opened) await policy.recordRated().catch(function() {});
   return opened;
+}
+
+// The card's "Rate now": Google's in-app star sheet, so the rating is left without leaving the app. If Play does not
+// show it (not a Play install, over Google's quota, no Play services) fall back to the store page.
+async function rate() {
+  const started = Date.now();
+  const result = await Wa.requestInAppReview();
+  if (Policy.reviewOutcome(result, Date.now() - started) === 'shown') {
+    await policy.recordRated().catch(function() {}); // Google does not say if they rated; do not keep nagging
+    return true;
+  }
+  return rateOnStore();
 }
 
 // Re-renders when the reminder state changes. `madeSomething`: the person has already created a sticker or pack.
@@ -54,7 +73,7 @@ function useRatePrompt(madeSomething) {
     policy.load().catch(function() {});
     return unsub;
   }, []);
-  return { show: supported && policy.shouldPrompt(madeSomething), rated: policy.isRated() };
+  return { show: supported && (ALWAYS_SHOW || policy.shouldPrompt(madeSomething)), rated: policy.isRated() };
 }
 
 // The card shown on the first screen. Renders nothing when it is not time (or the person already rated).
@@ -75,4 +94,4 @@ function RateCard(props) {
         h(Text, { style: { color: t.textSecondary, fontWeight: '700' } }, 'Later'))));
 }
 
-module.exports = { RateCard: RateCard, recordLaunch: recordLaunch, rate: rate, openStore: openStore, supported: supported, policy: policy };
+module.exports = { RateCard: RateCard, recordLaunch: recordLaunch, rate: rate, rateOnStore: rateOnStore, openStore: openStore, supported: supported, policy: policy };

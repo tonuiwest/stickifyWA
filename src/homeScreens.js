@@ -172,7 +172,7 @@ module.exports = function createHomeScreens(t) {
               h(Text, { style: { color: t.textSecondary, fontSize: 12, marginTop: 2 } }, r[3])));
         })),
       Rate.supported ? h(View, { style: { backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: border, paddingHorizontal: 14, marginTop: 14 } },
-        action('star', '#FBBF24', 'Rate Stickify', 'Enjoying it? A rating on Google Play helps a lot.', function() { Rate.rate(); })) : null,
+        action('star', '#FBBF24', 'Rate Stickify', 'Enjoying it? A rating on Google Play helps a lot.', function() { Rate.rateOnStore(); })) : null,
       sectionTitle('Backup'),
       h(View, { style: { backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: border, paddingHorizontal: 14 } },
         action('backup', t.primary, 'Back up all packs', 'Saves one .wastickers file. Send it to Drive or yourself.', backupAll),
