@@ -381,7 +381,7 @@ class WaStickersModule : Module() {
     // Google Play in-app review: Google's own star sheet over the app, so the rating lands on the Play listing.
     // Resolves "done" once the flow has finished (Google never says whether a rating was left, or whether the sheet
     // was shown at all: over quota it returns at once) or "unavailable" (not a Play install, no Play services,
-    // no activity). Never throws, so the caller can fall back to opening the store page.
+    // no activity). Never throws, so the caller can simply ask again another day.
     AsyncFunction("requestInAppReview") { promise: Promise ->
       try {
         val activity = appContext.currentActivity

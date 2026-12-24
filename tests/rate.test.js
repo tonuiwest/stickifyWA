@@ -32,20 +32,30 @@ test('asked from the second visit, or straight away once they have made somethin
   assert.strictEqual(p.shouldPrompt(false), true);
 });
 
-test('Later hides it for 2 days, then 7, then 21, and stops after the last allowed dismissal', async () => {
+test('once the sheet was shown it waits 60 days, and stops after the last allowed time', async () => {
   const e = env(); const p = e.mk();
   await p.recordSessionStart(); await p.recordSessionStart();
-  for (const days of [2, 7, 21]) {
-    await p.recordDismissed();
-    assert.strictEqual(p.shouldPrompt(true), false);
-    e.advance(days * DAY - 1000);
+  for (let i = 0; i < 3; i++) {
+    await p.recordAsked(true);
+    e.advance(60 * DAY - 1000);
     assert.strictEqual(p.shouldPrompt(true), false);
     e.advance(2000);
     assert.strictEqual(p.shouldPrompt(true), true);
   }
-  await p.recordDismissed(); // 4th
+  await p.recordAsked(true); // 4th
   e.advance(365 * DAY);
   assert.strictEqual(p.shouldPrompt(true), false);
+});
+
+test('if Google showed nothing it tries again after 2 days, however often that happens', async () => {
+  const e = env(); const p = e.mk();
+  await p.recordSessionStart(); await p.recordSessionStart();
+  for (let i = 0; i < 6; i++) {
+    await p.recordAsked(false);
+    assert.strictEqual(p.shouldPrompt(true), false);
+    e.advance(2 * DAY + 1000);
+    assert.strictEqual(p.shouldPrompt(true), true);
+  }
 });
 
 test('rating stops the reminder for good, across restarts', async () => {
@@ -61,7 +71,7 @@ test('rating stops the reminder for good, across restarts', async () => {
 
 test('the visit count and snooze survive a restart', async () => {
   const e = env(); const p = e.mk();
-  await p.recordSessionStart(); await p.recordSessionStart(); await p.recordDismissed();
+  await p.recordSessionStart(); await p.recordSessionStart(); await p.recordAsked(false);
   const again = e.mk(); await again.load();
   assert.strictEqual(again.shouldPrompt(true), false);
   e.advance(2 * DAY + 1000);
@@ -82,10 +92,10 @@ test('corrupt or unreadable storage falls back to a clean state', async () => {
   assert.strictEqual(p.shouldPrompt(false), true);
 });
 
-test('in-app review: a flow that stayed up counts as shown, everything else falls back to the store page', () => {
+test('in-app review: a flow that stayed up counts as shown, anything else counts as not shown', () => {
   assert.strictEqual(Policy.reviewOutcome('done', 4000), 'shown');
   assert.strictEqual(Policy.reviewOutcome('done', Policy.MIN_SHOWN_MS), 'shown');
-  assert.strictEqual(Policy.reviewOutcome('done', 50), 'fallback');          // over Google's quota: returns at once
-  assert.strictEqual(Policy.reviewOutcome('unavailable', 5000), 'fallback'); // not a Play install / no Play services
-  assert.strictEqual(Policy.reviewOutcome(undefined, 5000), 'fallback');
+  assert.strictEqual(Policy.reviewOutcome('done', 50), 'notShown');          // over Google's quota: returns at once
+  assert.strictEqual(Policy.reviewOutcome('unavailable', 5000), 'notShown'); // not a Play install / no Play services
+  assert.strictEqual(Policy.reviewOutcome(undefined, 5000), 'notShown');
 });

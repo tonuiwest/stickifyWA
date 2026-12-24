@@ -43,6 +43,8 @@ module.exports = function createHomeScreens(t) {
     const insets = useSafeAreaInsets();
     const state = usePacks(nav);
     const packs = state.packs;
+    // Google's star sheet: from the 2nd visit, or once they have made something.
+    Rate.useRatePrompt(nav, packs.length > 0);
 
     const tile = function(icon, color, label, onPress) {
       return h(TouchableOpacity, { activeOpacity: 0.8, onPress: onPress, style: { flex: 1, backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: border, paddingVertical: 14, alignItems: 'center' } },
@@ -75,9 +77,6 @@ module.exports = function createHomeScreens(t) {
         tile('videocam', '#38BDF8', 'Video', function() { (nav.getParent ? nav.getParent() : nav).navigate('Animate', { tab: 'video', action: 'pickVideo', ts: Date.now() }); }),
         h(View, { style: { width: 10 } }),
         tile('movie-creation', t.green, 'Motion', function() { (nav.getParent ? nav.getParent() : nav).navigate('Animate', { tab: 'motion', ts: Date.now() }); })),
-
-      // Rating reminder: from the 2nd visit, or as soon as they have made something. Hidden once rated.
-      h(Rate.RateCard, { theme: t, madeSomething: packs.length > 0 }),
 
       // Packs (only when there is something to show)
       packs.length === 0 ? null : h(View, null,
