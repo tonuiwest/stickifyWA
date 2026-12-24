@@ -61,8 +61,8 @@
           "android": {
             "minSdkVersion": 24,
             "enableShrinkResourcesInReleaseBuilds": false,
-            "extraProguardRules": "# Stickify native module (Expo module + the ContentProvider WhatsApp reads)\n-keep class expo.modules.wastickers.** { *; }\n# Google Mobile Ads references an Android 15 class that is absent from the Android 14 SDK we compile against (only used on devices that have it)\n-dontwarn android.media.LoudnessCodecController\n-dontwarn android.media.LoudnessCodecController$OnLoudnessCodecUpdateListener\n",
-            "enableMinifyInReleaseBuilds": false
+            "extraProguardRules": "# Stickify native module (Expo module + the ContentProvider WhatsApp reads)\n-keep class expo.modules.wastickers.** { *; }\n# These classes are created by reflection at startup. Their own libraries keep the class but not its constructor,\n# so R8 removed it: WorkManager then crashed the app on launch, and ML Kit background removal could not load\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class * extends androidx.work.InputMerger { <init>(); }\n-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }\n# Google Mobile Ads references an Android 15 class that is absent from the Android 14 SDK we compile against (only used on devices that have it)\n-dontwarn android.media.LoudnessCodecController\n-dontwarn android.media.LoudnessCodecController$OnLoudnessCodecUpdateListener\n",
+            "enableMinifyInReleaseBuilds": true
           }
         }
       ],
