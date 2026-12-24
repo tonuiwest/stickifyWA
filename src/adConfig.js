@@ -34,7 +34,8 @@ const useTestUnits = (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.
  * search Logcat for "setTestDeviceIds" (AdMob matches devices, not Google accounts).
  */
 const OWNER_TEST_DEVICE_IDS = [
-  '0DEF3DFB28730E541F5EA4E63855AFFD', // Samsung SM-G998U, apps built on the PC (Google Play copies have other IDs)
+  '0DEF3DFB28730E541F5EA4E63855AFFD', // Samsung SM-G998U, apps built on the PC
+  'BD41F368592B2909FFB8023E46E9BB1B', // Samsung SM-G998U, Google Play copy
 ];
 
 module.exports = { UNITS: useTestUnits ? TEST : LIVE, LIVE: LIVE, OWNER_TEST_DEVICE_IDS: OWNER_TEST_DEVICE_IDS };
