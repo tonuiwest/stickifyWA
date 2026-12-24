@@ -22,6 +22,9 @@
     },
     "production": {
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_ADS_MODE": "live"
+      },
       "android": {
         "buildType": "app-bundle"
       }

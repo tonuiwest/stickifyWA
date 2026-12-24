@@ -126,7 +126,7 @@ module.exports = function createHomeScreens(t) {
                 h(Image, { source: { uri: thumbUri(it.pack, it.sticker) }, style: { width: cell - 16, height: cell - 16 }, resizeMode: 'contain' }),
                 h(Text, { style: { position: 'absolute', right: 6, bottom: 2, fontSize: 13 } }, it.sticker.emojis[0]));
             }))),
-      t.Ads ? h(t.Ads.AdBanner, { collapsible: true }) : null);
+      t.Ads ? h(t.Ads.AdBanner, { pinned: true }) : null);
   };
 
   // ---- Settings --------------------------------------------------------------------------

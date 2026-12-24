@@ -27,7 +27,7 @@ const policy = Policy.create(storage);
 // Only Android has a store listing to open.
 const supported = Platform.OS === 'android';
 
-// Test builds (EXPO_PUBLIC_TEST_ADS=1, the same switch as the test ad units) always show the card, so the rating flow
+// Test builds (EXPO_PUBLIC_TEST_ADS=1, set by the EAS "preview" profile) always show the card, so the rating flow
 // can be tried without clearing app data. Expo only inlines the variable when it is written exactly like this, and
 // production builds do not set it, so this is false there.
 const ALWAYS_SHOW = process.env.EXPO_PUBLIC_TEST_ADS === '1';

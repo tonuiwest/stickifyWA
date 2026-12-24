@@ -14,7 +14,7 @@ const { useState, useEffect } = React;
 const RN = require('react-native');
 const { View, Text, TouchableOpacity, AppState, Image, ActivityIndicator } = RN;
 const Policy = require('./adPolicy');
-const { UNITS } = require('./adConfig');
+const { UNITS, OWNER_TEST_DEVICE_IDS } = require('./adConfig');
 
 let GMA = null;
 try { GMA = require('react-native-google-mobile-ads'); } catch (e) { GMA = null; }
@@ -131,27 +131,28 @@ function initAds() {
     await policy.load();
     await policy.recordSessionStart();
     if (!GMA) return;
-    let canRequest = true;
+    let canRequest = false;
     try {
       // EU/UK consent (Google UMP). Only shows a form where the law requires one.
       await GMA.AdsConsent.requestInfoUpdate();
       const info = await GMA.AdsConsent.loadAndShowConsentFormIfRequired();
-      if (info && info.canRequestAds === false) canRequest = false;
+      canRequest = !!(info && info.canRequestAds);
       if (info && info.privacyOptionsRequirementStatus === 'REQUIRED') setStore({ privacyRequired: true });
     } catch (e) {
       // The update failed (e.g. offline): go by what an earlier session recorded, as Google's consent SDK requires.
       try {
         const last = await GMA.AdsConsent.getConsentInfo();
-        if (last && last.canRequestAds === false) canRequest = false;
+        canRequest = !!(last && last.canRequestAds);
         if (last && last.privacyOptionsRequirementStatus === 'REQUIRED') setStore({ privacyRequired: true });
-      } catch (e2) { canRequest = false; }
+      } catch (e2) {}
     }
     if (!canRequest) return;
     try {
       await GMA.default().setRequestConfiguration({
         maxAdContentRating: GMA.MaxAdContentRating.PG,
         tagForChildDirectedTreatment: false,
-        tagForUnderAgeOfConsent: false
+        tagForUnderAgeOfConsent: false,
+        testDeviceIdentifiers: ['EMULATOR'].concat(OWNER_TEST_DEVICE_IDS)
       });
       await GMA.default().initialize();
     } catch (e) { return; }
@@ -187,7 +188,7 @@ async function afterSaveOrShare() {
     if (!(await policy.shouldShowInterstitialAfterAction())) return;
     if (!store.ready || !interstitial) return;
     if (!interstitial.isLoaded()) { interstitial.load(); return; }
-    await new Promise(function(r) { setTimeout(r, 900); }); // let the "saved" feedback register first
+    // Shown at once: an ad that pops up late lands under a finger that is already tapping something else.
     if (AppState.currentState !== 'active') return; // the user is still in the app they shared to
     const res = await interstitial.show();
     if (res.shown) await policy.recordFullscreenShown('interstitial');
@@ -222,24 +223,16 @@ async function openPrivacyOptions() {
 
 // ---- components ---------------------------------------------------------------------------
 // Adaptive banner. Takes no space until it has loaded and while ad-free.
-// collapsible: pinned to the bottom of a screen; the first ad opens larger and collapses to a normal banner
-// (AdMob collapsible banner). Only use it where the banner is anchored to the screen's bottom edge.
-// pinned: anchored to the screen's bottom edge. collapsible: also allow the expanded (collapsible) format, but
-// only for the first banner of the session; after that every banner is a normal one, so it never feels pushy.
-let collapsibleUsed = false;
+// pinned: anchored to the screen's bottom edge, with a gap so the ad never touches the content or the tab buttons.
 function AdBanner(props) {
   const s = useAds();
   const failed = useState(false);
-  const pinned = !!(props && (props.pinned || props.collapsible));
-  // Decided once per banner instance, so a re-render never re-requests the ad.
-  const expand = useState(function() { return !!(props && props.collapsible) && !collapsibleUsed; })[0];
+  const pinned = !!(props && props.pinned);
   if (!GMA || !GMA.BannerAd || !s.ready || s.adFree || failed[0]) return null;
-  return h(View, { style: pinned ? { alignItems: 'center', backgroundColor: '#0D0D1A' } : { alignItems: 'center', marginTop: 12 } },
+  return h(View, { style: pinned ? { alignItems: 'center', backgroundColor: '#0D0D1A', paddingVertical: 10 } : { alignItems: 'center', marginTop: 12 } },
     h(GMA.BannerAd, {
-      unitId: expand ? UNITS.bannerCollapsible : UNITS.banner,
+      unitId: UNITS.banner,
       size: GMA.BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
-      requestOptions: expand ? { networkExtras: { collapsible: 'bottom' } } : undefined,
-      onAdLoaded: function() { if (expand) collapsibleUsed = true; },
       onAdFailedToLoad: function() { failed[1](true); }
     }));
 }
