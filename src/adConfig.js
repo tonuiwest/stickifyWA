@@ -33,6 +33,8 @@ const useTestUnits = (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.
  * ads even in the Play Store build. To find an ID, open the app on the phone and
  * search Logcat for "setTestDeviceIds" (AdMob matches devices, not Google accounts).
  */
-const OWNER_TEST_DEVICE_IDS = [];
+const OWNER_TEST_DEVICE_IDS = [
+  '0DEF3DFB28730E541F5EA4E63855AFFD', // Samsung SM-G998U, apps built on the PC (Google Play copies have other IDs)
+];
 
 module.exports = { UNITS: useTestUnits ? TEST : LIVE, LIVE: LIVE, OWNER_TEST_DEVICE_IDS: OWNER_TEST_DEVICE_IDS };
